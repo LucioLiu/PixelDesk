@@ -1,0 +1,48 @@
+{
+  "device_key_path": "/path/to/private/device.key",
+  "t3_database_path": "~/.t3/userdata/statev2.sqlite",
+  "quota_sources": [
+    {
+      "name": "Codex",
+      "kind": "t3",
+      "path": "~/.t3/caches/codex.json",
+      "stale_after_seconds": 1800
+    },
+    {
+      "name": "OpenCode Go",
+      "kind": "t3",
+      "path": "~/.t3/caches/opencode.json",
+      "stale_after_seconds": 1800,
+      "show_unavailable": false
+    },
+    {
+      "name": "Antigravity",
+      "kind": "tokei_antigravity",
+      "path": "~/.tokei/last_usage.json",
+      "stale_after_seconds": 300
+    },
+    {
+      "name": "OpenAI API 赠金",
+      "kind": "gogauge_balance",
+      "path": "~/.local/share/gogauge/balance.json",
+      "stale_after_seconds": 180
+    },
+    {
+      "name": "DeepSeek API",
+      "kind": "deepseek_balance",
+      "credential_env": "DEEPSEEK_API_KEY",
+      "poll_every_seconds": 300,
+      "stale_after_seconds": 900
+    },
+    {
+      "name": "外部额度演示",
+      "kind": "external_command",
+      "command": [
+        "python3", "-c",
+        "import json, time; now = int(time.time()); print(json.dumps({'observed_at': now, 'windows': [{'label': 'Weekly', 'remaining_percent': 68, 'resets_at': now + 3600}]}))"
+      ],
+      "poll_every_seconds": 60,
+      "stale_after_seconds": 180
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+/build/
+/private/
+*.jks
+*.keystore
+*.apk
+__pycache__/
+host/status.config.json
+host/device.key

@@ -1,0 +1,9 @@
+{
+  "theme":"skins/studio.json",
+  "header":{"clock":true,"date":true,"connections":true},
+  "pollSeconds":5,
+  "devices":[
+    {"id":"work","name":"工作本","skin":"laptop","host":"workstation.example","port":13774,"key":"replace-with-your-own-key"},
+    {"id":"build","name":"构建机","skin":"desktop","host":"build.example","port":13774,"key":"replace-with-your-own-key"}
+  ]
+}

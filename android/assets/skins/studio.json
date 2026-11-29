@@ -1,0 +1,12 @@
+{
+ "attentionLamp":[52,79,34,6],
+ "background":"skins/room.png",
+ "size":[320,420],
+ "slots":[[0,94,320,200],[0,252,320,200]],
+ "sprites":{
+   "laptop":{"image":"skins/laptop-studio.png","screen":[68,17,184,97],"hit":[34,5,251,170]},
+   "handheld":{"image":"skins/handheld.png","screen":[91,86,138,37],"hit":[22,61,276,102]},
+   "rog-ally-z1e":{"image":"skins/rog-ally-white.png","screen":[99,88,119,58],"hit":[39,71,242,92]},
+   "desktop":{"image":"skins/desktop.png","screen":[72,35,172,78],"hit":[40,18,226,156]}
+ }
+}

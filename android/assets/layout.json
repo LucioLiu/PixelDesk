@@ -1,0 +1,21 @@
+{
+  "header": {
+    "clock": true,
+    "date": true,
+    "connections": true
+  },
+  "actions": [
+    {
+      "type": "agents",
+      "label": "任务"
+    },
+    {
+      "type": "inbox",
+      "label": "未读"
+    },
+    {
+      "type": "sleep",
+      "label": "息屏"
+    }
+  ]
+}
