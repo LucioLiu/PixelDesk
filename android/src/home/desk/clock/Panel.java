@@ -28,6 +28,19 @@ public class Panel extends Activity {
     final Set<String> pending=new HashSet<>();
     int quotaPage; int epoch;boolean active;String lastLayout="";
     boolean english;
+    Updates updates;
+    TextView gear;
+    void updateBadge(){
+        if(gear!=null){
+            gear.setTextColor(updates.available()?AMBER:INK);
+            gear.setText(updates.available()?"⚙•":"⚙");
+            gear.setContentDescription(updates.available()?lang("设置，有新版本","Settings, update available"):lang("设置","Settings"));
+        }
+    }
+    protected void onActivityResult(int code,int result,Intent data){
+        super.onActivityResult(code,result,data);
+        if(code==701 && getPackageManager().canRequestPackageInstalls())updates.install();
+    }
     String lang(String zh,String en){return english?en:zh;}
     int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     TextView text(String s,int size,int color){
@@ -41,7 +54,7 @@ public class Panel extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(2),0,dp(2),0);row.addView(t,lp);
     }
     public void onCreate(Bundle saved){
-        super.onCreate(saved);english=getSharedPreferences("Panel",0).getBoolean("english",false);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        super.onCreate(saved);updates=new Updates(this);english=getSharedPreferences("Panel",0).getBoolean("english",false);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(Build.VERSION.SDK_INT>=29)getWindow().getDecorView().setForceDarkAllowed(false);
         getWindow().getDecorView().setSystemUiVisibility(5894);
         try{desk=new Desk(this);compose();}catch(Exception e){
@@ -57,6 +70,7 @@ public class Panel extends Activity {
         pairing=new EditText(this);pairing.setSingleLine();pairing.setInputType(129);
         pairing.setHint("配对链接 / Pairing link");page.addView(pairing);
         settingRow(page,"连接 / Connect",()->connectLink(pairing.getText().toString().trim()));
+        settingRow(page,updates.label(),()->updates.check(true));
         setContentView(page);
     }
     protected void onNewIntent(Intent intent){
@@ -144,9 +158,10 @@ public class Panel extends Activity {
                 case "sleep":button(bar,actionLabel(action.getString("label")),()->{if(!ClockService.sleepNow())startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));});break;
             }
         }
-        TextView gear=text("⚙",23,INK);
+        gear=text("⚙",23,INK);
         gear.setGravity(Gravity.CENTER);gear.setBackground(surface(PAPER,8));
         gear.setContentDescription(lang("设置","Settings"));gear.setOnClickListener(v->settings());
+        updateBadge();
         bar.addView(gear,dp(46),-1);
         if(bar.getChildCount()>0)side.addView(bar,-1,dp(43));
         renderLimits();
@@ -167,6 +182,7 @@ public class Panel extends Activity {
                     choice.dismiss();recreate();
                 }).show();
         });
+        settingRow(page,updates.label()+"   ›",()->{dialog.dismiss();updates.check(true);});
         settingRow(page,lang("返回桌面","Back to desk"),dialog::dismiss);
         dialog.setContentView(page);dialog.show();
         dialog.getWindow().setLayout((int)(getResources().getDisplayMetrics().widthPixels*.90),-2);
@@ -343,13 +359,14 @@ public class Panel extends Activity {
             battery.setContentDescription(lang("手机电量 ","Phone battery ")+(known?value:lang("未知","unknown"))+" · "+condition);
         }
     };
-    protected void onStart(){super.onStart();
+    protected void onStart(){super.onStart();updates.start();
         if(battery!=null){
             registerReceiver(batteryChanges,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             observingBattery=true;
         }
         if(desk!=null){active=true;epoch++;tick.run();poll.run();}}
     protected void onStop(){
+        updates.stop();
         if(observingBattery){unregisterReceiver(batteryChanges);observingBattery=false;}
         active=false;epoch++;main.removeCallbacks(tick);main.removeCallbacks(poll);super.onStop();}
     protected void onDestroy(){workers.shutdownNow();super.onDestroy();}

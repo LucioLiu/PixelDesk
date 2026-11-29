@@ -22,6 +22,8 @@ The header shows the phone’s battery percentage and charging state, even when 
 
 The phone displays status. Replies and approvals happen in the original tool. Choose pixel faces or a tiny terminal, preview all seven states, and switch between English and Chinese in Settings.
 
+**App updates.** While PixelDesk is open, it periodically checks GitHub Releases. A dot on the settings gear indicates a newer version. Open **Settings → Check for updates → Download and install**. Android asks you to allow installation from PixelDesk the first time and confirm each upgrade. Devices running 4.0.1 or earlier need one APK upgrade to get this feature.
+
 ## Try it with one phone and one computer
 
 You need Android 9+ and Python 3.9+ on the computer. The following macOS/Linux example works with a sample task and requires no T3 installation or API keys.

@@ -18,6 +18,8 @@
 
 ### 可替换组件
 
+**应用更新。** PixelDesk 打开时会定期检查 GitHub 正式版。齿轮出现小圆点时，点 **设置 → 检查更新 → 下载并安装**。首次安装需按 Android 提示允许来自 PixelDesk 的安装请求，之后每次升级只需确认安装。4.0.1 及以前的版本需要先覆盖安装一次才能获得此入口。
+
 默认首页顶部显示时钟、日期、手机电量及充电状态和在线主机数。在 `desk.json` 的 `header` 中可独立关闭 `clock`、`date`、`battery` 或 `connections`。底部快捷键可用 `actions` 数组排序或替换，字段见 `android/assets/layout.json`；其中 `agents` 打开设备任务页，`app` 接受应用包名，`inbox` 打开未读列表，`sleep` 手动息屏。
 
 要单独安装一种设备外形，可在 `desk.json` 添加 `"deviceSkins":{"my-laptop":"skins/my-laptop.json"}`，再把设备的 `skin` 设置为 `my-laptop`。组件文件包含 `image`、`screen`、`hit`，格式与主题文件中的单个精灵相同；PNG 与 JSON 都可放在应用配置目录。主题负责摆位，设备组件负责外形、文字区域和点击范围。
