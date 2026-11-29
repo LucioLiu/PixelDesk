@@ -18,6 +18,8 @@ Repurpose a spare phone as an always-on desk display for your AI coding agents. 
 | Another agent CLI or harness | Publish a small JSON task snapshot from your own hook or wrapper. An optional same-origin task URL opens a web session when its control URL is configured on the phone. |
 | Usage and quotas | Show configured Codex or OpenCode Go usage windows, Antigravity quota snapshots, DeepSeek API balance and more. Add a host-side quota plugin without rebuilding the APK. |
 
+The header shows the phone’s battery percentage and charging state, even when hosts are offline. Set `header.battery` to `false` to hide it.
+
 The phone displays status. Replies and approvals happen in the original tool. Choose pixel faces or a tiny terminal, preview all seven states, and switch between English and Chinese in Settings.
 
 ## Try it with one phone and one computer

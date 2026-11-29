@@ -2,6 +2,9 @@ package home.desk.clock;
 
 import android.app.*;
 import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.*;
@@ -17,7 +20,9 @@ import java.util.concurrent.*;
 
 public class Panel extends Activity {
     static final int BG=0xff182328,PAPER=0xff253438,INK=0xfffaf1dd,MUTED=0xffafc0bc,MINT=0xff99dfc5,AMBER=0xfff2c58a;
-    Desk desk; Scene scene; LinearLayout side,quotaRows; TextView clock,date,source,connections;
+    Desk desk; Scene scene; LinearLayout side,quotaRows; TextView clock,date,source,connections,battery;
+    boolean observingBattery;
+    BatteryIcon batteryIcon;
     final Handler main=new Handler(Looper.getMainLooper());
     final ExecutorService workers=Executors.newFixedThreadPool(4);
     final Set<String> pending=new HashSet<>();
@@ -107,7 +112,19 @@ public class Panel extends Activity {
         if(desk.header.optBoolean("date",true))header.addView(date);
         connections=text("",14,MINT);connections.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         connections.setOnClickListener(v->inbox(null,true));
-        if(desk.header.optBoolean("connections",true))header.addView(connections,new LinearLayout.LayoutParams(0,-1,1));
+        LinearLayout status=col();
+        status.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        if(desk.header.optBoolean("battery",true)){
+            battery=text("—%",14,MUTED);
+            battery.setSingleLine();
+            batteryIcon=new BatteryIcon();
+            batteryIcon.setBounds(0,0,dp(23),dp(13));
+            battery.setCompoundDrawables(batteryIcon,null,null,null);
+            battery.setCompoundDrawablePadding(dp(4));
+            status.addView(battery);
+        }
+        if(desk.header.optBoolean("connections",true))status.addView(connections);
+        if(status.getChildCount()>0)header.addView(status,new LinearLayout.LayoutParams(0,-1,1));
         if(header.getChildCount()>0)root.addView(header,-1,dp(portrait?54:42));
         LinearLayout body=new LinearLayout(this);body.setOrientation(portrait?1:0);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
@@ -308,8 +325,33 @@ public class Panel extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(7);rows.addView(tile,lp);
         tile.addView(text(line,13,MINT));TextView name=text(title,16,INK);name.setPadding(0,dp(4),0,0);tile.addView(name);
     }
-    protected void onStart(){super.onStart();if(desk!=null){active=true;epoch++;tick.run();poll.run();}}
-    protected void onStop(){active=false;epoch++;main.removeCallbacks(tick);main.removeCallbacks(poll);super.onStop();}
+    final BroadcastReceiver batteryChanges=new BroadcastReceiver(){
+        public void onReceive(Context context,Intent intent){
+            int level=intent.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
+            int scale=intent.getIntExtra(BatteryManager.EXTRA_SCALE,0);
+            int state=intent.getIntExtra(BatteryManager.EXTRA_STATUS,BatteryManager.BATTERY_STATUS_UNKNOWN);
+            boolean charging=state==BatteryManager.BATTERY_STATUS_CHARGING;
+            boolean plugged=intent.getIntExtra(BatteryManager.EXTRA_PLUGGED,0)>0;
+            boolean known=intent.getBooleanExtra(BatteryManager.EXTRA_PRESENT,true)&&level>=0&&level<=scale&&scale>0;
+            int percent=known?Math.round(level*100f/scale):-1;
+            String value=known?percent+"%":"—%";
+            String condition=charging?lang("正在充电","Charging"):plugged?lang("已接电","Plugged in"):lang("使用电池","On battery");
+            int color=plugged?MINT:known&&percent<=20?AMBER:INK;
+            batteryIcon.update(percent,charging,plugged,color);
+            battery.setText(value);
+            battery.setTextColor(color);
+            battery.setContentDescription(lang("手机电量 ","Phone battery ")+(known?value:lang("未知","unknown"))+" · "+condition);
+        }
+    };
+    protected void onStart(){super.onStart();
+        if(battery!=null){
+            registerReceiver(batteryChanges,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            observingBattery=true;
+        }
+        if(desk!=null){active=true;epoch++;tick.run();poll.run();}}
+    protected void onStop(){
+        if(observingBattery){unregisterReceiver(batteryChanges);observingBattery=false;}
+        active=false;epoch++;main.removeCallbacks(tick);main.removeCallbacks(poll);super.onStop();}
     protected void onDestroy(){workers.shutdownNow();super.onDestroy();}
     final Runnable tick=new Runnable(){public void run(){
         LocalDateTime now=LocalDateTime.now();clock.setText(now.format(DateTimeFormatter.ofPattern("HH:mm")));date.setText(now.format(DateTimeFormatter.ofPattern(lang("M月d日  E","MMM d, E"),english?Locale.ENGLISH:Locale.CHINA)));

@@ -1,6 +1,6 @@
 {
   "theme":"skins/studio.json",
-  "header":{"clock":true,"date":true,"connections":true},
+  "header":{"clock":true,"date":true,"battery":true,"connections":true},
   "pollSeconds":5,
   "devices":[
     {"id":"work","name":"工作本","skin":"laptop","host":"workstation.example","port":13774,"key":"replace-with-your-own-key"},

@@ -2,6 +2,7 @@
   "header": {
     "clock": true,
     "date": true,
+    "battery": true,
     "connections": true
   },
   "actions": [
