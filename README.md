@@ -49,7 +49,7 @@ You need Android 9+ and Python 3.9+ on the computer. The following macOS/Linux e
 
 4. Open the private link on the phone or paste it into PixelDesk, then tap **Connect**. A laptop appears with a pending request. From the same repository in another terminal, run `echo '{"tasks":[]}' > private/tasks.json` to see it go idle.
 
-Use a trusted network. The status protocol sends its reusable read-only token over TCP; Tailscale provides encrypted transport. Keep the link private. Once paired, the phone reconnects over the network without USB.
+Use a trusted network. The status protocol sends its reusable read-only token over TCP; Tailscale provides encrypted transport. Keep the link private. Open the APK link in the phone browser and share the private pairing link with your own phone. Both steps work without USB. For access over cellular or from another location, use the host’s Tailscale address and keep the host service and both Tailscale clients online. App updates only need internet access to GitHub and work even while the host is off.
 
 ## Make it your desk
 
