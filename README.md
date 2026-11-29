@@ -4,7 +4,7 @@
 
 Repurpose a spare phone as an always-on desk display for your AI coding agents. See which computer is working, which session needs your input, and how much of your AI subscription or API balance remains. Touch a device to see its tasks. Keep working on your main screen until something needs attention.
 
-**PixelDesk 像素工作台**让旧手机、闲置安卓备用机变成桌面 AI 编程助手状态屏。用它查看 Agent 任务进度、待答复请求、套餐剩余额度和 API 余额。
+**PixelDesk 像素工作台**让旧手机、闲置安卓备用机变成桌面 AI 编程助手状态屏。把它放在电脑旁，就能查看 Agent 任务状态、待答复请求、套餐剩余额度和 API 余额。
 
 <img src="docs/pixel-desk.png" width="340" alt="Pixel art laptop and handheld on an Android desk display, both outlined in amber for pending agent requests">
 
