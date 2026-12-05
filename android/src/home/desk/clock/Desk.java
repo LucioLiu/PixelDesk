@@ -90,11 +90,41 @@ final class Desk {
             }
             return rows;
         }
+        final TaskEvents events=new TaskEvents();
+        int taskCue(){
+            boolean hasWait=false;
+            if(tasks!=null)for(int i=0;i<tasks.length();i++){
+                JSONObject task=tasks.optJSONObject(i);
+                if(task==null)continue;
+                String id="id:"+task.optString("id");
+                if("waiting".equals(task.optString("status"))){
+                    events.waitFor(id);hasWait=true;
+                }else events.clearWait(id);
+            }
+            if(!hasWait&&"wait".equals(state))events.waitFor("host");
+            else events.clearWait("host");
+            // Recent receipts remain visible even if the same thread starts another turn.
+            for(int i=0;i<recent.length();i++){
+                JSONArray row=recent.optJSONArray(i);
+                if(row==null)continue;
+                String status=row.optString(1);
+                if("completed".equals(status)||"failed".equals(status))
+                    events.finished(row.optString(0),row.optString(2),"failed".equals(status));
+            }
+            return events.finishSnapshot();
+        }
         String indicator(){
             if(state.equals("offline")||state.equals("unknown"))return state;
             if(state.equals("wait"))return "wait";
             List<JSONArray> rows=unread();for(JSONArray r:rows)if("failed".equals(r.optString(1)))return "error";
-            if(state.equals("busy"))return "busy";
+            if(recent.length()>0){
+                JSONArray last=recent.optJSONArray(0);
+                if(last!=null&&"failed".equals(last.optString(1)))try{
+                    long age=System.currentTimeMillis()-java.time.Instant.parse(last.optString(2)).toEpochMilli();
+                    if(age>=0&&age<60000)return "error";
+                }catch(java.time.DateTimeException ignored){}
+            }
+            if(state.equals("busy")||state.equals("done"))return state;
             return rows.isEmpty()?"idle":"done";
         }
     }

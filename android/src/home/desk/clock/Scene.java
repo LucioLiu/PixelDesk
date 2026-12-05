@@ -164,24 +164,55 @@ final class Scene extends View {
             c.restore();
         }
     }
+    private static int priority(String state){
+        switch(state){
+            case "wait":return 6;case "error":return 5;case "busy":return 4;
+            case "done":return 3;case "idle":return 2;case "offline":return 1;
+            default:return 0;
+        }
+    }
+    private void drawLamp(Canvas c){
+        String state=previewState;
+        if(state==null){
+            state="unknown";
+            for(Desk.Node n:desk.devices){
+                String candidate=n.indicator();
+                if(priority(candidate)>priority(state))state=candidate;
+            }
+        }
+        RectF box=lamp;
+        c.save();
+        if(box==null)c.translate(width-44,8);
+        else{
+            c.translate(box.left,box.centerY()-5);
+            c.scale(box.width()/34f,Math.max(1,box.height()/10f));
+        }
+        paint.setAntiAlias(false);paint.setColor(0xff24282d);
+        c.drawRect(-2,-2,36,12,paint);
+        paint.setColor(tint(state));
+        switch(state){
+            case "busy":
+                for(int i=0;i<4;i++)c.drawRect(2+i*8,7-i*2,8+i*8,10,paint);
+                break;
+            case "wait":c.drawRect(4,0,14,10,paint);c.drawRect(20,0,30,10,paint);break;
+            case "error":
+                for(int i=0;i<3;i++){
+                    c.save();c.translate(2+i*11,0);c.scale(2,2);
+                    pixels(c,0,0,"#...#",".#.#.","..#..",".#.#.","#...#");c.restore();
+                }
+                break;
+            case "done":c.drawRect(1,2,33,8,paint);break;
+            case "idle":c.drawRect(14,4,20,7,paint);break;
+            default:c.drawRect(9,4,12,6,paint);c.drawRect(22,4,25,6,paint);
+        }
+        c.restore();
+    }
     protected void onDraw(Canvas c){
         zoom=Math.min(getWidth()/(float)width,getHeight()/(float)height);
         left=(getWidth()-width*zoom)/2;top=(getHeight()-height*zoom)/2;
         c.drawColor(0xff282629);c.save();c.translate(left,top);c.scale(zoom,zoom);
         image(c,background,new RectF(0,0,width,height));
-        if(lamp!=null){
-            int color=0;
-            for(Desk.Node node:desk.devices){
-                String state=previewState==null?node.indicator():previewState;
-                if("error".equals(state)){color=tint(state);break;}
-                if("wait".equals(state))color=tint(state);
-            }
-            if(color!=0){
-                paint.setColor((color&0x00ffffff)|0x33000000);
-                c.drawOval(lamp.left-5,lamp.top-5,lamp.right+5,lamp.bottom+6,paint);
-                paint.setColor(color);c.drawOval(lamp,paint);
-            }
-        }
+        drawLamp(c);
         if(cat!=null)cat.startFrame();
         for(int j=0;j<slots.length();j++){
             int i=page*slots.length()+j;if(i>=desk.devices.size())break;

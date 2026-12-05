@@ -29,7 +29,8 @@ public class Panel extends Activity {
     int quotaPage; int epoch;boolean active;String lastLayout="";
     boolean english;
     Updates updates;
-    TextView gear;
+    TextView gear,speaker;
+    final DeskAudio audio=new DeskAudio(main);
     void updateBadge(){
         if(gear!=null){
             gear.setTextColor(updates.available()?AMBER:INK);
@@ -163,17 +164,45 @@ public class Panel extends Activity {
         gear.setContentDescription(lang("设置","Settings"));gear.setOnClickListener(v->settings());
         updateBadge();
         bar.addView(gear,dp(46),-1);
+        android.content.SharedPreferences prefs=getSharedPreferences("Panel",0);
+        audio.muted=prefs.getBoolean("taskMuted",false);
+        audio.style=prefs.getInt("taskSound",0);
+        speaker=text("",19,MINT);speaker.setGravity(Gravity.CENTER);
+        speaker.setBackground(surface(PAPER,8));
+        speaker.setOnClickListener(v->{
+            audio.muted=!audio.muted;
+            if(audio.muted)audio.stop();
+            prefs.edit().putBoolean("taskMuted",audio.muted).apply();
+            updateSpeaker();
+        });
+        updateSpeaker();
+        bar.addView(speaker,dp(46),-1);
         if(bar.getChildCount()>0)side.addView(bar,-1,dp(43));
         renderLimits();
     }
     String actionLabel(String label){
         switch(label){case "任务":return lang(label,"Tasks");case "未读":return lang(label,"Unread");case "息屏":return lang(label,"Sleep");default:return label;}
     }
+    void updateSpeaker(){
+        speaker.setText(audio.muted?"🔇":"🔊");
+        speaker.setContentDescription(audio.muted?lang("恢复任务音效","Unmute task sounds"):lang("静音任务音效","Mute task sounds"));
+    }
     void settings(){
         Dialog dialog=new Dialog(this);
         LinearLayout page=col();pad(page,18,16);page.setBackground(surface(BG,14));
         page.addView(text(lang("设置","Settings"),22,INK),-1,dp(46));
         settingRow(page,lang("显示风格与演示","Display styles & demo")+"   ›",()->{dialog.dismiss();previewStyles();});
+        String[] sounds={lang("清音","Pure tone"),lang("街机","Arcade"),lang("铃音","Bell")};
+        settingRow(page,lang("任务音效 · ","Task sound · ")+sounds[audio.style]+"   ›",()->{
+            dialog.dismiss();
+            new AlertDialog.Builder(this).setTitle(lang("任务音效","Task sound"))
+                .setSingleChoiceItems(sounds,audio.style,(choice,index)->{
+                    audio.style=index;
+                    getSharedPreferences("Panel",0).edit().putInt("taskSound",index).apply();
+                    audio.enqueue(TaskEvents.DONE);
+                    choice.dismiss();
+                }).show();
+        });
         settingRow(page,"Language   ·   "+lang("中文","English")+"   ›",()->{
             dialog.dismiss();
             new AlertDialog.Builder(this).setTitle("Language")
@@ -184,7 +213,7 @@ public class Panel extends Activity {
         });
         settingRow(page,updates.label()+"   ›",()->{dialog.dismiss();updates.check(true);});
         settingRow(page,lang("返回桌面","Back to desk"),dialog::dismiss);
-        dialog.setContentView(page);dialog.show();
+        ScrollView scroll=new ScrollView(this);scroll.addView(page);dialog.setContentView(scroll);dialog.show();
         dialog.getWindow().setLayout((int)(getResources().getDisplayMetrics().widthPixels*.90),-2);
     }
     void settingRow(LinearLayout page,String label,Runnable action){
@@ -368,6 +397,8 @@ public class Panel extends Activity {
     protected void onStop(){
         updates.stop();
         if(observingBattery){unregisterReceiver(batteryChanges);observingBattery=false;}
+        audio.stop();
+        if(desk!=null)for(Desk.Node node:desk.devices)node.events.reconnect();
         active=false;epoch++;main.removeCallbacks(tick);main.removeCallbacks(poll);super.onStop();}
     protected void onDestroy(){workers.shutdownNow();super.onDestroy();}
     final Runnable tick=new Runnable(){public void run(){
@@ -393,7 +424,7 @@ public class Panel extends Activity {
                 final String detail=diagnostic;
                 final JSONObject msg=result;
                 main.post(()->{pending.remove(n.id);if(!active||gen!=epoch)return;
-                    try{if(msg==null)throw new IOException();n.update(msg);}catch(Exception e){n.connectionDetail=msg==null?detail:lang("主机状态数据不完整。","Incomplete host response.");n.state="offline";n.live=new JSONArray();}
+                    try{if(msg==null)throw new IOException();n.update(msg);audio.enqueue(n.taskCue());}catch(Exception e){n.connectionDetail=msg==null?detail:lang("主机状态数据不完整。","Incomplete host response.");n.events.reconnect();n.state="offline";n.live=new JSONArray();}
                     renderLimits();scene.invalidate();if(refreshInbox!=null)refreshInbox.run();if(agentSheet!=null&&agentSheet.node==n)agentSheet.refresh();
                 });
             });
