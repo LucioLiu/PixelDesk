@@ -81,6 +81,58 @@ final class Desk {
             if(!q.toString().equals(prefs.getString(prefix+"limits","")))e.putString(prefix+"limits",q.toString());
             tasks=msg.optJSONArray("tasks");
             e.apply();state=next;recent=r;live=l;limits=q;
+            updateLamps();
+        }
+        static final class TaskLamp {
+            final String id,state;
+            final long ends,changed;
+            TaskLamp(String id,String state,long ends,long changed){
+                this.id=id;this.state=state;this.ends=ends;this.changed=changed;
+            }
+        }
+        final ArrayList<TaskLamp> lamps=new ArrayList<>();
+        void updateLamps(){
+            long now=System.currentTimeMillis();
+            Map<String,TaskLamp> next=new LinkedHashMap<>();
+            if(tasks!=null){
+                for(int i=0;i<tasks.length();i++){
+                    JSONObject task=tasks.optJSONObject(i);
+                    if(task==null)continue;
+                    String status=task.optString("status"),id=task.optString("id");
+                    if(status.equals("running")||status.equals("waiting"))
+                        next.put(id,new TaskLamp(id,status.equals("waiting")?"wait":"busy",Long.MAX_VALUE,0));
+                }
+            }else{
+                for(int i=0;i<live.length();i++){
+                    JSONArray task=live.optJSONArray(i);
+                    if(task!=null){
+                        String id="legacy:"+task.optString(0)+":"+i;
+                        next.put(id,new TaskLamp(id,task.optInt(1)>0?"wait":"busy",Long.MAX_VALUE,0));
+                    }
+                }
+            }
+            for(int i=0;i<recent.length();i++){
+                JSONArray task=recent.optJSONArray(i);
+                if(task==null)continue;
+                String id=task.optString(0),status=task.optString(1);
+                if(next.containsKey(id)||!("failed".equals(status)||"completed".equals(status)))continue;
+                try{
+                    long end=java.time.Instant.parse(task.optString(2)).toEpochMilli()+60000;
+                    if(end>now)next.put(id,new TaskLamp(id,status.equals("failed")?"error":"done",end,now));
+                }catch(java.time.DateTimeException ignored){}
+            }
+            for(int i=0;i<lamps.size();i++){
+                TaskLamp old=lamps.get(i);
+                if(old==null)continue;
+                TaskLamp fresh=next.remove(old.id);
+                if(fresh==null && old.ends!=Long.MAX_VALUE && old.ends>now)continue;
+                if(fresh==null||!old.state.equals(fresh.state)||old.ends!=fresh.ends)lamps.set(i,fresh);
+            }
+            for(TaskLamp fresh:next.values()){
+                int hole=lamps.indexOf(null);
+                if(hole<0)lamps.add(fresh);else lamps.set(hole,fresh);
+            }
+            while(!lamps.isEmpty()&&lamps.get(lamps.size()-1)==null)lamps.remove(lamps.size()-1);
         }
         List<JSONArray> unread(){
             List<JSONArray> rows=new ArrayList<>();

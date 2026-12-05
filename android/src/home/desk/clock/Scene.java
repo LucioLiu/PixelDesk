@@ -150,6 +150,7 @@ final class Scene extends View {
             paint.setColor(tint(st));paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2);
             c.drawRect(1,1,w-1,h-1,paint);paint.setStyle(Paint.Style.FILL);
         }
+        if(previewState==null&&!"offline".equals(st)&&!"unknown".equals(st))taskLights(c,n,w,h);
         c.restore();
         if(!terminalMode&&"idle".equals(st)){
             c.save();c.translate(box.right-8,box.top-3);paint.setAntiAlias(false);
@@ -162,6 +163,30 @@ final class Scene extends View {
                 c.restore();
             }
             c.restore();
+        }
+    }
+    private void taskLights(Canvas c,Desk.Node node,float w,float h){
+        long now=System.currentTimeMillis();
+        int cols=Math.max(1,(int)((w-6)/11));
+        float unit=Math.min(12,(w-6)/cols);
+        paint.setAntiAlias(false);
+        for(int i=0;i<node.lamps.size();i++){
+            Desk.Node.TaskLamp light=node.lamps.get(i);
+            if(light==null||now>=light.ends)continue;
+            float x=3+(i%cols)*unit,y=h-10-(i/cols)*9;
+            paint.setColor(0xff24282d);c.drawRect(x,y,x+10,y+9,paint);
+            long age=now-light.changed;
+            boolean flash=light.ends!=Long.MAX_VALUE && age>=0 && age<1200;
+            paint.setColor(flash&&age%600<260?0xfffaf1dd:tint(light.state));
+            c.save();c.translate(x+1,y+1);c.scale(1.4f,1.4f);
+            switch(light.state){
+                case "busy":pixels(c,0,0,".#...",".##..",".###.",".##..",".#...");break;
+                case "wait":pixels(c,0,0,".###.","...#.","..##.",".....","..#..");break;
+                case "error":pixels(c,0,0,"#...#",".#.#.","..#..",".#.#.","#...#");break;
+                default:pixels(c,0,0,"....#","...#.","#.#..",".#...",".....");
+            }
+            c.restore();
+            if(flash&&panel.active)postInvalidateDelayed(150);
         }
     }
     private static int priority(String state){
