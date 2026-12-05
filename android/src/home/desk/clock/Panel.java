@@ -31,6 +31,24 @@ public class Panel extends Activity {
     Updates updates;
     TextView gear,speaker;
     final DeskAudio audio=new DeskAudio(main);
+    private android.animation.ValueAnimator sweep;
+    void lightSweep(){
+        View decor=getWindow().getDecorView();
+        android.graphics.drawable.ColorDrawable glow=new android.graphics.drawable.ColorDrawable(0xffa4ffda);
+        glow.setAlpha(0);glow.setBounds(0,0,decor.getWidth(),decor.getHeight());
+        if(sweep!=null)sweep.cancel();
+        decor.getOverlay().add(glow);
+        sweep=android.animation.ValueAnimator.ofFloat(0,1);
+        sweep.setDuration(6000);sweep.setInterpolator(new android.view.animation.LinearInterpolator());
+        sweep.addUpdateListener(a->{
+            double phase=(float)a.getAnimatedValue()*6*Math.PI;
+            glow.setAlpha((int)(26*(1-Math.cos(phase))));
+        });
+        sweep.addListener(new android.animation.AnimatorListenerAdapter(){
+            public void onAnimationEnd(android.animation.Animator a){decor.getOverlay().remove(glow);}
+        });
+        sweep.start();
+    }
     void updateBadge(){
         if(gear!=null){
             gear.setTextColor(updates.available()?AMBER:INK);
@@ -397,7 +415,7 @@ public class Panel extends Activity {
     protected void onStop(){
         updates.stop();
         if(observingBattery){unregisterReceiver(batteryChanges);observingBattery=false;}
-        audio.stop();
+        audio.stop();if(sweep!=null)sweep.cancel();
         if(desk!=null)for(Desk.Node node:desk.devices)node.events.reconnect();
         active=false;epoch++;main.removeCallbacks(tick);main.removeCallbacks(poll);super.onStop();}
     protected void onDestroy(){workers.shutdownNow();super.onDestroy();}

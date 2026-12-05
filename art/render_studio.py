@@ -140,3 +140,29 @@ for points, color, vein in [
     draw.polygon(points, fill=color)
     draw.line(vein, fill='#929462')
 room.save(output)
+
+# Four matching panes share identical mullions, branches and skyline.
+pane = room.crop((128, 16, 261, 78))
+strip = Image.new('RGBA', (pane.width * 4, pane.height))
+strip.paste(pane, (0, 0))
+from PIL import ImageColor
+for index, (bands, sun, mountains, building) in enumerate([
+    (['#827998','#a8879c','#ca99a2','#e4ad9e','#efc6a2','#f6dcb2'],(26,31),'#817688','#685e70'),
+    (['#659dbe','#75afcb','#85bdd4','#97ccdc','#aad8e1','#bfe3e3'],(72,12),'#7695a2','#536e80'),
+    (['#67648a','#907292','#b77b8e','#db8c86','#eea078','#f6b775'],(106,36),'#76647c','#554b67')
+],1):
+    layer = pane.copy()
+    sky_pixels = {ImageColor.getrgb(col) for col in sky + ['#dcc9aa','#a4a0ae','#666078','#585770']}
+    for y in range(layer.height):
+        for x in range(layer.width):
+            rgb = pane.getpixel((x,y))[:3]
+            if rgb in sky_pixels:
+                color = bands[min(5,y//10)]
+                if (x-sun[0])**2+(y-sun[1])**2<26: color='#ffdfaa'
+                elif (9<x<29 and y==24) or (88<x<106 and y==18): color='#eee1ce'
+            elif rgb in [(60,69,95),(48,54,78)]: color=mountains
+            elif rgb in [(37,43,67),(186,141,102),(119,102,119),(155,122,109)]: color=building
+            else: continue
+            layer.putpixel((x,y),ImageColor.getrgb(color)+(255,))
+    strip.paste(layer,(index*pane.width,0))
+strip.save(output.with_name('studio-window.png'))

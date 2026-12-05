@@ -20,6 +20,10 @@ final class DeskCat {
         this.frames=frames==16?16:4;this.scale=scale;this.sheet=sheet;this.width=width;this.height=height;frameWidth=sheet.getWidth()/this.frames;
         x=width*.5f;y=height*.81f;
     }
+    boolean contains(float px,float py){
+        return Math.abs(px-x)<=frameWidth*scale/2+2 && py>=y-sheet.getHeight()*scale-2 && py<=y+2;
+    }
+    void chase(float px,float py){waiting++;targetX=px;targetY=py;}
     void startFrame(){waiting=0;}
     void waiting(float edge,float feet){
         // Give each visible request a turn if several devices need attention.

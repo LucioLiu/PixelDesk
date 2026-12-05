@@ -8,7 +8,14 @@ import java.util.*;
 final class Scene extends View {
     private final Desk desk;private final Panel panel;
     private final Bitmap background;
-    private final RectF lamp;
+    private final RectF lamp,window;
+    private final Bitmap windowSheet;
+    private int windowMinute,previewHour=-1;
+    private long clockSecond=-1,windowUntil;
+    private final Random random=new Random();
+    private int catches;
+    private float spotX,spotY;
+    private long gameUntil;
     private final DeskCat cat;
     private final Map<String,Sprite> sprites=new HashMap<>();
     private final Paint paint=new Paint();
@@ -32,6 +39,8 @@ final class Scene extends View {
     Scene(Panel panel,Desk desk)throws Exception{
         super(panel);terminalMode=panel.getSharedPreferences("Panel",0).getBoolean("terminalMode",true);this.panel=panel;this.desk=desk;
         lamp=desk.skin.has("rotatingLamp")?rect(desk.skin.getJSONArray("rotatingLamp")):null;
+        window=desk.skin.has("windowSheet")?rect(desk.skin.getJSONArray("window")):null;
+        windowSheet=window==null?null:desk.bitmap(desk.skin.getString("windowSheet"));
         background=desk.bitmap(desk.skin.getString("background"));
         width=desk.skin.getJSONArray("size").getInt(0);height=desk.skin.getJSONArray("size").getInt(1);
         slots=desk.skin.getJSONArray("slots");if(slots.length()==0)throw new JSONException("没有设备位置");
@@ -101,14 +110,14 @@ final class Scene extends View {
                     c.drawRect(px,py,px+1,py+1,paint);
                 }
             }
-            pixels(c,19,16,".........","....#....","#..#.#..#",".##...##.");
+            pixels(c,19,15,".........","....#....","#..#.#..#",".##...##.");
             int pressed=(int)(android.os.SystemClock.uptimeMillis()/280%8);
-            paint.setColor(0xff41585c);c.drawRect(9,20.5f,39,24,paint);
+            paint.setColor(0xff41585c);c.drawRect(9,22.5f,39,24,paint);
             for(int key=0;key<7;key++){
                 int x=11+4*key;
-                int y=key==pressed?22:21;
+                float y=key==pressed?23.1f:22.5f;
                 paint.setColor(key==pressed?0xffffd397:0xff9cc4bd);
-                c.drawRect(x,y,x+2,y+1,paint);
+                c.drawRect(x,y,x+2,y+.65f,paint);
             }
             if(panel.active)postInvalidateDelayed(125);
         }else if("wait".equals(state)){
@@ -200,16 +209,57 @@ final class Scene extends View {
 
         }
     }
-    private long sweepStart=-2000;
+    private static final int SWEEP_MS=6000;
+    private long sweepStart=-SWEEP_MS;
     void sweepLamp(){
         long now=android.os.SystemClock.uptimeMillis();
-        if(now-sweepStart>=2000)sweepStart=now;
-        invalidate();
+        if(now-sweepStart<SWEEP_MS)return;
+        sweepStart=now;panel.lightSweep();invalidate();
+    }
+    private void drawWindow(Canvas c){
+        if(windowSheet==null)return;
+        long second=System.currentTimeMillis()/1000;
+        if(clockSecond!=second){
+            java.time.LocalTime time=java.time.LocalTime.now();
+            windowMinute=time.getHour()*60+time.getMinute();clockSecond=second;
+        }
+        int minute=windowMinute;
+        if(android.os.SystemClock.uptimeMillis()<windowUntil)minute=previewHour*60;
+        else previewHour=-1;
+        int from,to,begin,end;
+        if(minute<300||minute>=1200){from=to=0;begin=0;end=1440;}
+        else if(minute<390){from=0;to=1;begin=300;end=390;}
+        else if(minute<510){from=1;to=2;begin=390;end=510;}
+        else if(minute<960){from=to=2;begin=510;end=960;}
+        else if(minute<1080){from=2;to=3;begin=960;end=1080;}
+        else{from=3;to=0;begin=1080;end=1200;}
+        int w=windowSheet.getWidth()/4,h=windowSheet.getHeight();
+        paint.setColor(-1);paint.setFilterBitmap(false);
+        c.drawBitmap(windowSheet,new Rect(from*w,0,(from+1)*w,h),window,paint);
+        if(from!=to){
+            paint.setAlpha(255*(minute-begin)/(end-begin));
+            c.drawBitmap(windowSheet,new Rect(to*w,0,(to+1)*w,h),window,paint);paint.setAlpha(255);
+        }
+    }
+    private void newSpot(){
+        float oldX=spotX;
+        spotX=width*((oldX<width/2?.57f:.15f)+random.nextFloat()*.24f);
+        spotY=height*(.82f+random.nextFloat()*.12f);
+    }
+    private void drawGame(Canvas c){
+        cat.chase(spotX,spotY);
+        c.save();c.translate(spotX-4,spotY-4);paint.setColor(0xff75e3bf);
+        pixels(c,0,0,"...##...","...##...",".######.","########",".######.","...##...","...##...");
+        c.restore();
+        type(c,(catches+1)+" / 3",spotX+7,spotY+4,9,0xffffedca,40);
+    }
+    private void toast(String zh,String en){
+        android.widget.Toast.makeText(panel,panel.lang(zh,en),android.widget.Toast.LENGTH_SHORT).show();
     }
     private void drawLamp(Canvas c){
         if(lamp==null)return;
         long age=android.os.SystemClock.uptimeMillis()-sweepStart;
-        boolean moving=age>=0&&age<2000;
+        boolean moving=age>=0&&age<SWEEP_MS;
         double angle=moving?age*Math.PI/1000:0;
         float side=(float)Math.sin(angle),front=(float)Math.cos(angle);
         c.save();c.translate(lamp.centerX(),lamp.centerY());
@@ -218,12 +268,12 @@ final class Scene extends View {
             Path beam=new Path();
             beam.moveTo(0,-5);beam.lineTo(160*side-26*front,54*front+15*side);
             beam.lineTo(160*side+26*front,54*front-15*side);beam.lineTo(0,5);beam.close();
-            paint.setColor(0xffffdd98);paint.setAlpha((int)(46*Math.sin(angle/2)));
+            paint.setColor(0xffa6ffdb);paint.setAlpha((int)(82*Math.abs(Math.sin(angle/2))));
             c.drawPath(beam,paint);
             if(panel.active)postInvalidateDelayed(50);
         }
         int x=Math.round(7*side);
-        paint.setColor(front>=0?0xffffe9b4:0xff79604c);c.drawRect(x-2,-6,x+3,6,paint);
+        paint.setColor(moving?(front>=0?0xffcaffea:0xff588878):0xffffe9b4);c.drawRect(x-2,-6,x+3,6,paint);
         c.restore();
     }
     protected void onDraw(Canvas c){
@@ -231,7 +281,7 @@ final class Scene extends View {
         left=(getWidth()-width*zoom)/2;top=(getHeight()-height*zoom)/2;
         c.drawColor(0xff282629);c.save();c.translate(left,top);c.scale(zoom,zoom);
         image(c,background,new RectF(0,0,width,height));
-        drawLamp(c);
+        drawWindow(c);drawLamp(c);
         if(cat!=null)cat.startFrame();
         for(int j=0;j<slots.length();j++){
             int i=page*slots.length()+j;if(i>=desk.devices.size())break;
@@ -244,7 +294,7 @@ final class Scene extends View {
                 }
             }catch(JSONException ignored){}
         }
-        if(cat!=null){cat.draw(c);if(panel.active&&isShown())postInvalidateDelayed(85);}
+        if(cat!=null){if(android.os.SystemClock.uptimeMillis()<gameUntil)drawGame(c);cat.draw(c);if(panel.active&&isShown())postInvalidateDelayed(85);}
         int pages=(desk.devices.size()+slots.length()-1)/slots.length();if(pages>1)type(c,(page+1)+" / "+pages,10,20,12,0xfffaf1dd,90);
         c.restore();
     }
@@ -255,6 +305,25 @@ final class Scene extends View {
         float dx=e.getX()-downX;int pages=(desk.devices.size()+slots.length()-1)/slots.length();
         if(Math.abs(dx)>panel.dp(44)&&pages>1){page=(page+(dx<0?1:pages-1))%pages;invalidate();return true;}
         float x=(e.getX()-left)/zoom,y=(e.getY()-top)/zoom;
+        long now=android.os.SystemClock.uptimeMillis();
+        if(cat!=null && now<gameUntil && Math.hypot(x-spotX,y-spotY)<15){
+            performClick();
+            if(++catches==3){gameUntil=0;toast("抓到三颗光点！","Caught all three lights!");}
+            else newSpot();
+            invalidate();return true;
+        }
+        if(cat!=null && cat.contains(x,y) && now>=gameUntil){
+            performClick();catches=0;gameUntil=now+20000;newSpot();
+            toast("帮小猫点亮三颗光点","Tap three lights for the cat");invalidate();return true;
+        }
+        if(window!=null&&window.contains(x,y)){
+            int minute=previewHour<0?windowMinute:previewHour*60;
+            if(minute<300||minute>=1200)previewHour=7;
+            else if(minute<510)previewHour=12;
+            else if(minute<1020)previewHour=18;
+            else previewHour=22;
+            windowUntil=now+3500;performClick();invalidate();return true;
+        }
         for(int j=slots.length()-1;j>=0;j--){int i=page*slots.length()+j;if(i>=desk.devices.size())continue;
             Desk.Node n=desk.devices.get(i);Sprite s=sprites.get(n.type);try{RectF t=rect(slots.getJSONArray(j));
                 if(s.hit.contains((x-t.left)*s.bmp.getWidth()/t.width(),(y-t.top)*s.bmp.getHeight()/t.height())){performClick();panel.showAgents(n);break;}
