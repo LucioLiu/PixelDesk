@@ -93,7 +93,7 @@ final class Scene extends View {
         c.save();c.scale(w/48f,h/24f);
         paint.setAntiAlias(false);paint.setColor(0xffafe6d5);
         if("busy".equals(state)){
-            double phase=(android.os.SystemClock.uptimeMillis()/150%16)*Math.PI/8;
+            double phase=(android.os.SystemClock.uptimeMillis()/250%16)*Math.PI/8;
             for(int x=11;x<=35;x+=24){
                 for(int i=0;i<=64;i++){
                     double u=i/64.0,angle=phase+u*Math.PI*3,r=.45+u*3.7;
@@ -102,7 +102,15 @@ final class Scene extends View {
                 }
             }
             pixels(c,19,16,".........","....#....","#..#.#..#",".##...##.");
-            if(panel.active)postInvalidateDelayed(150);
+            int pressed=(int)(android.os.SystemClock.uptimeMillis()/280%8);
+            paint.setColor(0xff41585c);c.drawRect(9,20.5f,39,24,paint);
+            for(int key=0;key<7;key++){
+                int x=11+4*key;
+                int y=key==pressed?22:21;
+                paint.setColor(key==pressed?0xffffd397:0xff9cc4bd);
+                c.drawRect(x,y,x+2,y+1,paint);
+            }
+            if(panel.active)postInvalidateDelayed(125);
         }else if("wait".equals(state)){
             pixels(c,6,5,"..######..","##........");
             pixels(c,7,9,"#########","#########","....##...","....##...");
@@ -163,25 +171,30 @@ final class Scene extends View {
         }
     }
     private void taskLights(Canvas c,Desk.Node node,float w,float h){
-        float unit=Math.min(11,(w-4)/10);
-        int phase=(int)(android.os.SystemClock.uptimeMillis()/180%4);
+        float unit=Math.min(16,(w-4)/10);
+        int phase=(int)(android.os.SystemClock.uptimeMillis()/600%4);
         paint.setAntiAlias(false);
         for(int i=0;i<node.lamps.size();i++){
             Desk.Node.TaskLamp light=node.lamps.get(i);
             if(light==null)continue;
             float x=2+i*unit;
-            c.save();c.translate(x,1);c.scale(unit/11,unit/11);
-            paint.setColor(0xff19292d);c.drawRect(0,0,10,10,paint);
-            c.translate(1,1);c.scale(1.5f,1.5f);paint.setColor(tint(light.state));
+            c.save();c.translate(x,1);c.scale(unit/16,unit/16);
+            paint.setColor(0xff132328);c.drawRect(0,0,15,15,paint);
+            c.translate(2,2);c.scale(2,2);paint.setColor(tint(light.state));
             switch(light.state){
                 case "busy":
-                    c.rotate(90*phase,2.5f,2.5f);
-                    pixels(c,0,0,".###.","....#",".....",".....",".....");
-                    if(panel.active)postInvalidateDelayed(180);
+                    paint.setColor(0xff467684);
+                    pixels(c,0,0,".####.","##..##","#....#","#....#","##..##",".####.");
+                    c.rotate(90*phase,3,3);
+                    paint.setColor(tint("busy"));
+                    pixels(c,0,0,"..###.","....##");
+                    if(panel.active)postInvalidateDelayed(600);
                     break;
                 case "wait":pixels(c,0,0,".###.","...#.","..##.",".....","..#..");break;
                 case "error":pixels(c,0,0,"#...#",".#.#.","..#..",".#.#.","#...#");break;
-                default:pixels(c,0,0,"....#","...#.","#.#..",".#...",".....");
+                default:
+                    paint.setColor(0xff65ee78);
+                    pixels(c,0,0,"......",".....#","....##","#..##.","####..",".##...");
             }
             c.restore();
 
