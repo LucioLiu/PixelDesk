@@ -424,7 +424,7 @@ public class Panel extends Activity {
                 final String detail=diagnostic;
                 final JSONObject msg=result;
                 main.post(()->{pending.remove(n.id);if(!active||gen!=epoch)return;
-                    try{if(msg==null)throw new IOException();n.update(msg);audio.enqueue(n.taskCue());}catch(Exception e){n.connectionDetail=msg==null?detail:lang("主机状态数据不完整。","Incomplete host response.");n.events.reconnect();n.state="offline";n.live=new JSONArray();}
+                    try{if(msg==null)throw new IOException();n.update(msg);audio.enqueue(n.taskCue());if(n.events.completedThisSnapshot)scene.sweepLamp();}catch(Exception e){n.connectionDetail=msg==null?detail:lang("主机状态数据不完整。","Incomplete host response.");n.events.reconnect();n.state="offline";n.live=new JSONArray();}
                     renderLimits();scene.invalidate();if(refreshInbox!=null)refreshInbox.run();if(agentSheet!=null&&agentSheet.node==n)agentSheet.refresh();
                 });
             });

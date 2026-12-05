@@ -9,8 +9,9 @@ final class TaskEvents {
     private final LinkedHashSet<String> waiting=new LinkedHashSet<>();
     private boolean baseline=true;
     private int cue;
+    boolean completedThisSnapshot;
 
-    void reconnect(){baseline=true;}
+    void reconnect(){baseline=true;completedThisSnapshot=false;}
 
     private boolean remember(LinkedHashSet<String> seen,String key){
         boolean fresh=!seen.remove(key);
@@ -28,7 +29,10 @@ final class TaskEvents {
     void finished(String id,String stamp,boolean failed){
         // A thread can finish several turns and can reappear in a truncated list.
         String key=id.length()+":"+id+":"+stamp+":"+failed;
-        if(remember(receipts,key))cue=Math.max(cue,failed?FAILED:DONE);
+        if(remember(receipts,key)){
+            if(!failed&&!baseline)completedThisSnapshot=true;
+            cue=Math.max(cue,failed?FAILED:DONE);
+        }
     }
 
     int finishSnapshot(){

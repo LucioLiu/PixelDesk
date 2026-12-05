@@ -1,5 +1,5 @@
 {
- "attentionLamp":[52,79,34,6],
+ "rotatingLamp":[40,85,12,14],
  "background":"skins/room.png",
  "size":[320,420],
  "slots":[[0,94,320,200],[0,252,320,200]],

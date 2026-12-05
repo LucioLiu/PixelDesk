@@ -31,7 +31,7 @@ final class Scene extends View {
     }
     Scene(Panel panel,Desk desk)throws Exception{
         super(panel);terminalMode=panel.getSharedPreferences("Panel",0).getBoolean("terminalMode",true);this.panel=panel;this.desk=desk;
-        lamp=desk.skin.has("attentionLamp")?rect(desk.skin.getJSONArray("attentionLamp")):null;
+        lamp=desk.skin.has("rotatingLamp")?rect(desk.skin.getJSONArray("rotatingLamp")):null;
         background=desk.bitmap(desk.skin.getString("background"));
         width=desk.skin.getJSONArray("size").getInt(0);height=desk.skin.getJSONArray("size").getInt(1);
         slots=desk.skin.getJSONArray("slots");if(slots.length()==0)throw new JSONException("没有设备位置");
@@ -93,19 +93,16 @@ final class Scene extends View {
         c.save();c.scale(w/48f,h/24f);
         paint.setAntiAlias(false);paint.setColor(0xffafe6d5);
         if("busy".equals(state)){
-            long beat=android.os.SystemClock.uptimeMillis()/300;
-            int phase=(int)(beat%14);
-            int keyColumn=Math.max(0,Math.min(5,phase<7?phase-1:12-phase));
-            pixels(c,6,6,"##.........","..###......",".....###...","..#########",".....###...","..###......","##.........");
-            pixels(c,30,6,".........##","......###..","...###.....","#########..","...###.....","......###..",".........##");
-            paint.setColor(0xff46656b);c.drawRect(10,15,38,22,paint);
-            for(int row=0;row<2;row++)for(int key=0;key<6;key++){
-                boolean down=key==keyColumn&&row==beat%2;
-                paint.setColor(down?0xfff9d49c:0xff9cc4bd);
-                int x=12+key*4+row,y=16+3*row+(down?1:0);
-                c.drawRect(x,y,x+3,y+1,paint);
+            double phase=(android.os.SystemClock.uptimeMillis()/150%16)*Math.PI/8;
+            for(int x=11;x<=35;x+=24){
+                for(int i=0;i<=64;i++){
+                    double u=i/64.0,angle=phase+u*Math.PI*3,r=.45+u*3.7;
+                    int px=x+(int)Math.round(r*Math.cos(angle)),py=9+(int)Math.round(r*Math.sin(angle));
+                    c.drawRect(px,py,px+1,py+1,paint);
+                }
             }
-            if(panel.active)postInvalidateDelayed(300);
+            pixels(c,19,16,".........","....#....","#..#.#..#",".##...##.");
+            if(panel.active)postInvalidateDelayed(150);
         }else if("wait".equals(state)){
             pixels(c,6,5,"..######..","##........");
             pixels(c,7,9,"#########","#########","....##...","....##...");
@@ -166,70 +163,54 @@ final class Scene extends View {
         }
     }
     private void taskLights(Canvas c,Desk.Node node,float w,float h){
-        long now=System.currentTimeMillis();
-        int cols=Math.max(1,(int)((w-6)/11));
-        float unit=Math.min(12,(w-6)/cols);
+        float unit=Math.min(11,(w-4)/10);
+        int phase=(int)(android.os.SystemClock.uptimeMillis()/180%4);
         paint.setAntiAlias(false);
         for(int i=0;i<node.lamps.size();i++){
             Desk.Node.TaskLamp light=node.lamps.get(i);
-            if(light==null||now>=light.ends)continue;
-            float x=3+(i%cols)*unit,y=h-10-(i/cols)*9;
-            paint.setColor(0xff24282d);c.drawRect(x,y,x+10,y+9,paint);
-            long age=now-light.changed;
-            boolean flash=light.ends!=Long.MAX_VALUE && age>=0 && age<1200;
-            paint.setColor(flash&&age%600<260?0xfffaf1dd:tint(light.state));
-            c.save();c.translate(x+1,y+1);c.scale(1.4f,1.4f);
+            if(light==null)continue;
+            float x=2+i*unit;
+            c.save();c.translate(x,1);c.scale(unit/11,unit/11);
+            paint.setColor(0xff19292d);c.drawRect(0,0,10,10,paint);
+            c.translate(1,1);c.scale(1.5f,1.5f);paint.setColor(tint(light.state));
             switch(light.state){
-                case "busy":pixels(c,0,0,".#...",".##..",".###.",".##..",".#...");break;
+                case "busy":
+                    c.rotate(90*phase,2.5f,2.5f);
+                    pixels(c,0,0,".###.","....#",".....",".....",".....");
+                    if(panel.active)postInvalidateDelayed(180);
+                    break;
                 case "wait":pixels(c,0,0,".###.","...#.","..##.",".....","..#..");break;
                 case "error":pixels(c,0,0,"#...#",".#.#.","..#..",".#.#.","#...#");break;
                 default:pixels(c,0,0,"....#","...#.","#.#..",".#...",".....");
             }
             c.restore();
-            if(flash&&panel.active)postInvalidateDelayed(150);
+
         }
     }
-    private static int priority(String state){
-        switch(state){
-            case "wait":return 6;case "error":return 5;case "busy":return 4;
-            case "done":return 3;case "idle":return 2;case "offline":return 1;
-            default:return 0;
-        }
+    private long sweepStart=-2000;
+    void sweepLamp(){
+        long now=android.os.SystemClock.uptimeMillis();
+        if(now-sweepStart>=2000)sweepStart=now;
+        invalidate();
     }
     private void drawLamp(Canvas c){
-        String state=previewState;
-        if(state==null){
-            state="unknown";
-            for(Desk.Node n:desk.devices){
-                String candidate=n.indicator();
-                if(priority(candidate)>priority(state))state=candidate;
-            }
+        if(lamp==null)return;
+        long age=android.os.SystemClock.uptimeMillis()-sweepStart;
+        boolean moving=age>=0&&age<2000;
+        double angle=moving?age*Math.PI/1000:0;
+        float side=(float)Math.sin(angle),front=(float)Math.cos(angle);
+        c.save();c.translate(lamp.centerX(),lamp.centerY());
+        c.scale(lamp.width()/12,lamp.height()/14);
+        if(moving){
+            Path beam=new Path();
+            beam.moveTo(0,-5);beam.lineTo(160*side-26*front,54*front+15*side);
+            beam.lineTo(160*side+26*front,54*front-15*side);beam.lineTo(0,5);beam.close();
+            paint.setColor(0xffffdd98);paint.setAlpha((int)(46*Math.sin(angle/2)));
+            c.drawPath(beam,paint);
+            if(panel.active)postInvalidateDelayed(50);
         }
-        RectF box=lamp;
-        c.save();
-        if(box==null)c.translate(width-44,8);
-        else{
-            c.translate(box.left,box.centerY()-5);
-            c.scale(box.width()/34f,Math.max(1,box.height()/10f));
-        }
-        paint.setAntiAlias(false);paint.setColor(0xff24282d);
-        c.drawRect(-2,-2,36,12,paint);
-        paint.setColor(tint(state));
-        switch(state){
-            case "busy":
-                for(int i=0;i<4;i++)c.drawRect(2+i*8,7-i*2,8+i*8,10,paint);
-                break;
-            case "wait":c.drawRect(4,0,14,10,paint);c.drawRect(20,0,30,10,paint);break;
-            case "error":
-                for(int i=0;i<3;i++){
-                    c.save();c.translate(2+i*11,0);c.scale(2,2);
-                    pixels(c,0,0,"#...#",".#.#.","..#..",".#.#.","#...#");c.restore();
-                }
-                break;
-            case "done":c.drawRect(1,2,33,8,paint);break;
-            case "idle":c.drawRect(14,4,20,7,paint);break;
-            default:c.drawRect(9,4,12,6,paint);c.drawRect(22,4,25,6,paint);
-        }
+        int x=Math.round(7*side);
+        paint.setColor(front>=0?0xffffe9b4:0xff79604c);c.drawRect(x-2,-6,x+3,6,paint);
         c.restore();
     }
     protected void onDraw(Canvas c){
