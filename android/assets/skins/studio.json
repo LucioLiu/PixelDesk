@@ -2,7 +2,6 @@
  "rotatingLamp":[40,85,12,14],
  "windowSheet":"skins/studio-window.png",
  "window":[128,16,133,62],
- "catSheet":"skins/studio-tabby.png","catFrames":16,"catScale":0.62,
  "background":"skins/room.png",
  "size":[320,420],
  "slots":[[0,94,320,200],[0,252,320,200]],

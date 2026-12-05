@@ -12,11 +12,6 @@ final class Scene extends View {
     private final Bitmap windowSheet;
     private int windowMinute,previewHour=-1;
     private long clockSecond=-1,windowUntil;
-    private final Random random=new Random();
-    private int catches;
-    private float spotX,spotY;
-    private long gameUntil;
-    private final DeskCat cat;
     private final Map<String,Sprite> sprites=new HashMap<>();
     private final Paint paint=new Paint();
     private final int width,height;
@@ -45,7 +40,6 @@ final class Scene extends View {
         width=desk.skin.getJSONArray("size").getInt(0);height=desk.skin.getJSONArray("size").getInt(1);
         slots=desk.skin.getJSONArray("slots");if(slots.length()==0)throw new JSONException("没有设备位置");
         for(Desk.Node n:desk.devices)if(!sprites.containsKey(n.type))sprites.put(n.type,new Sprite(desk,desk.sprite(n.type)));
-        cat=desk.skin.has("catSheet")?new DeskCat(desk.bitmap(desk.skin.getString("catSheet")),width,height,(float)desk.skin.optDouble("catScale",1.3),desk.skin.optInt("catFrames",4)):null;
         setContentDescription(panel.lang("像素工作桌。点设备打开它的任务；设备较多时左右滑动换页。","Pixel desk. Tap a device for tasks. Swipe for more devices."));setClickable(true);
     }
     private void image(Canvas c,Bitmap b,RectF r){paint.setColor(-1);paint.setFilterBitmap(false);c.drawBitmap(b,null,r,paint);}
@@ -241,21 +235,6 @@ final class Scene extends View {
             c.drawBitmap(windowSheet,new Rect(to*w,0,(to+1)*w,h),window,paint);paint.setAlpha(255);
         }
     }
-    private void newSpot(){
-        float oldX=spotX;
-        spotX=width*((oldX<width/2?.57f:.15f)+random.nextFloat()*.24f);
-        spotY=height*(.82f+random.nextFloat()*.12f);
-    }
-    private void drawGame(Canvas c){
-        cat.chase(spotX,spotY);
-        c.save();c.translate(spotX-4,spotY-4);paint.setColor(0xff75e3bf);
-        pixels(c,0,0,"...##...","...##...",".######.","########",".######.","...##...","...##...");
-        c.restore();
-        type(c,(catches+1)+" / 3",spotX+7,spotY+4,9,0xffffedca,40);
-    }
-    private void toast(String zh,String en){
-        android.widget.Toast.makeText(panel,panel.lang(zh,en),android.widget.Toast.LENGTH_SHORT).show();
-    }
     private void drawLamp(Canvas c){
         if(lamp==null)return;
         long age=android.os.SystemClock.uptimeMillis()-sweepStart;
@@ -282,19 +261,13 @@ final class Scene extends View {
         c.drawColor(0xff282629);c.save();c.translate(left,top);c.scale(zoom,zoom);
         image(c,background,new RectF(0,0,width,height));
         drawWindow(c);drawLamp(c);
-        if(cat!=null)cat.startFrame();
         for(int j=0;j<slots.length();j++){
             int i=page*slots.length()+j;if(i>=desk.devices.size())break;
             Desk.Node n=desk.devices.get(i);Sprite sprite=sprites.get(n.type);
             try{RectF target=rect(slots.getJSONArray(j));c.save();c.translate(target.left,target.top);c.scale(target.width()/sprite.bmp.getWidth(),target.height()/sprite.bmp.getHeight());
                 drawSprite(c,sprite);screen(c,n,sprite);c.restore();
-                if(cat!=null&&"wait".equals(previewState==null?n.state:previewState)){
-                    float sx=target.width()/sprite.bmp.getWidth(),sy=target.height()/sprite.bmp.getHeight();
-                    cat.waiting(target.left+sprite.hit.right*sx,target.top+(sprite.hit.bottom-4)*sy);
-                }
             }catch(JSONException ignored){}
         }
-        if(cat!=null){if(android.os.SystemClock.uptimeMillis()<gameUntil)drawGame(c);cat.draw(c);if(panel.active&&isShown())postInvalidateDelayed(85);}
         int pages=(desk.devices.size()+slots.length()-1)/slots.length();if(pages>1)type(c,(page+1)+" / "+pages,10,20,12,0xfffaf1dd,90);
         c.restore();
     }
@@ -306,16 +279,6 @@ final class Scene extends View {
         if(Math.abs(dx)>panel.dp(44)&&pages>1){page=(page+(dx<0?1:pages-1))%pages;invalidate();return true;}
         float x=(e.getX()-left)/zoom,y=(e.getY()-top)/zoom;
         long now=android.os.SystemClock.uptimeMillis();
-        if(cat!=null && now<gameUntil && Math.hypot(x-spotX,y-spotY)<15){
-            performClick();
-            if(++catches==3){gameUntil=0;toast("抓到三颗光点！","Caught all three lights!");}
-            else newSpot();
-            invalidate();return true;
-        }
-        if(cat!=null && cat.contains(x,y) && now>=gameUntil){
-            performClick();catches=0;gameUntil=now+20000;newSpot();
-            toast("帮小猫点亮三颗光点","Tap three lights for the cat");invalidate();return true;
-        }
         if(window!=null&&window.contains(x,y)){
             int minute=previewHour<0?windowMinute:previewHour*60;
             if(minute<300||minute>=1200)previewHour=7;
