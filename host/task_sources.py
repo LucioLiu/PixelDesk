@@ -194,4 +194,12 @@ class TaskSource:
             self.read = read_t3
 
     def snapshot(self):
-        return self.read(self.path)
+        payload = self.read(self.path)
+        if self.read is read_t3:
+            try:
+                identity = self.path.with_name("environment-id").read_text().strip()
+            except (OSError, UnicodeError):
+                return payload
+            if identity:
+                payload["environmentId"] = identity
+        return payload

@@ -61,7 +61,8 @@ class TaskSourcesTest(unittest.TestCase):
                 self.assertEqual(payload["tasks"][0], task("waiting", "waiting", web_url="https://agent.example/task/2"))
 
                 self.snapshot.write_text("{", encoding="utf-8")
-                self.assertEqual(request(), b"")
+                self.assertEqual(json.loads(request()), {"error": "task_source_unavailable"})
+                self.assertEqual(request(b"wrong-key"), b"")
                 self.write_snapshot()
                 self.assertEqual(json.loads(request()), dict(state="idle", live=[], recent=[], quotas=[], tasks=[], unread=[]))
             finally:
@@ -101,7 +102,9 @@ class TaskSourcesTest(unittest.TestCase):
                     ('thread:delegated-task:child', 'p3', 'failed', NULL, '2026-01-01T09:00:00Z');
                 INSERT INTO orchestration_v2_projection_runtime_requests VALUES ('active', NULL, 'pending');
             """)
+        self.database.with_name("environment-id").write_text("test-t3-environment\n")
         payload = TaskSource({"t3_database_path": str(self.database)}).snapshot()
+        self.assertEqual(payload["environmentId"], "test-t3-environment")
         self.assertEqual(payload["state"], "wait")
         self.assertEqual(payload["live"], [("等待答复", 1)])
         self.assertEqual(payload["recent"], [("finished", "completed", "2026-01-01T08:00:00Z", "已完成")])

@@ -37,6 +37,16 @@ Use a trusted network. The status protocol sends its reusable read-only token ov
 - **Other agents** — Publish task snapshots from your runner or start with the [example command wrapper](../examples/publish_task.py).
 - **More devices and usage sources** — Start with the [desk example](../examples/desk.json) and [host config example](../host/status.config.sample.json).
 
+## Refresh and switch connections
+
+Tap **Refresh** beside the online count for all devices, or open a device and tap **Refresh** or **Retry** by the title. A failed device shows which routes failed and when it last fetched tasks.
+
+Add another address of the same host in the device's **Connection** settings. To make both LAN and Tailscale available, pass both IPs to `host/status.py` and add the second address with `host/pair.py HOST CONFIG --also-host OTHER_HOST`. A missing listener is retried independently of the other addresses.
+
+For **T3 Connect**, enable it on the host and copy the HTTPS MCP URL from T3 Code's **Sharing & access** settings. Paste that URL into PixelDesk on the first connection screen or in the device's **Connection** settings. In the browser, approve **Read only** and return to PixelDesk. This route reads T3 tasks through T3 Connect when the PixelDesk status service is down. Usage quotas and T3's synced unread markers need the status service.
+
+PixelDesk checks the available routes when opened, when the phone switches networks, and on a manual refresh. It displays the first valid response, uses one route for normal updates, and periodically checks for a faster backup. If the active route fails, it tries the others automatically.
+
 ## 无线手动配对
 
 手机需要 Android 9 或更新版本，电脑需要 Python 3.9 或更新版本。上面的命令在 macOS 和 Linux 上可直接演示一个等待答复的任务。

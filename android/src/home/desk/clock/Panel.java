@@ -7,12 +7,15 @@ import android.content.Context;
 import android.content.IntentFilter;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.*;
+import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
 import org.json.*;
 import java.io.*;
-import java.net.*;
+import java.nio.charset.StandardCharsets;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -24,12 +27,16 @@ public class Panel extends Activity {
     boolean observingBattery;
     BatteryIcon batteryIcon;
     final Handler main=new Handler(Looper.getMainLooper());
-    final ExecutorService workers=Executors.newFixedThreadPool(4);
-    final Set<String> pending=new HashSet<>();
-    int quotaPage; int epoch;boolean active;String lastLayout="";
+    final ExecutorService workers=Executors.newFixedThreadPool(8);
+    final Set<Desk.Node> manualChecks=new HashSet<>();
+    int manualTotal,manualSuccess;
+    int quotaPage;boolean active;String lastLayout="";
     boolean english;
     Updates updates;
     TextView gear,speaker;
+    Button refreshAll;
+    ConnectionPoll pairingPoll;
+    ConnectionEditor connectionEditor;
     final DeskAudio audio=new DeskAudio(main);
     private android.animation.ValueAnimator sweep;
     void lightSweep(){
@@ -89,6 +96,7 @@ public class Panel extends Activity {
         pairing=new EditText(this);pairing.setSingleLine();pairing.setInputType(129);
         pairing.setHint("配对链接 / Pairing link");page.addView(pairing);
         settingRow(page,"连接 / Connect",()->connectLink(pairing.getText().toString().trim()));
+        settingRow(page,"通过 T3 Connect 授权 / Connect via T3",()->editConnections(null));
         settingRow(page,updates.label(),()->updates.check(true));
         setContentView(page);
     }
@@ -96,44 +104,46 @@ public class Panel extends Activity {
         super.onNewIntent(intent);if(desk==null)acceptLink(intent);
     }
     void acceptLink(Intent intent){
-        if(Intent.ACTION_VIEW.equals(intent.getAction())&&intent.getData()!=null){
+        if(Intent.ACTION_VIEW.equals(intent.getAction())&&intent.getData()!=null&&
+                "pixeldesk".equals(intent.getData().getScheme())&&"pair".equals(intent.getData().getHost())){
             pairing.setText(intent.getDataString());
         }
     }
     void connectLink(String raw){
         if(!pairing.isEnabled())return;
         try{
-            android.net.Uri uri=android.net.Uri.parse(raw);
-            if(!"pixeldesk".equals(uri.getScheme())||!"pair".equals(uri.getHost()))throw new IOException();
-            JSONObject node=new JSONObject();
-            String host=uri.getQueryParameter("host"),key=uri.getFragment(),port=uri.getQueryParameter("port");
-            if(host==null||host.isEmpty()||key==null||!key.matches("[A-Za-z0-9_-]{16,96}"))throw new IOException();
-            int number=port==null?13774:Integer.parseInt(port);
-            if(number<1||number>65535)throw new IOException();
-            node.put("id","first").put("name",host).put("host",host).put("port",number).put("key",key).put("skin","laptop");
+            ConnectionSettings.Direct config=ConnectionSettings.Direct.fromPairingLink(raw);
+            JSONObject node=config.toJson().put("host",config.hosts.get(0)).put("id","first")
+                    .put("name",config.hosts.get(0)).put("skin","laptop");
             pairing.setEnabled(false);
-            workers.execute(()->{
-                try(Socket socket=new Socket()){
-                    socket.connect(new InetSocketAddress(host,number),3000);socket.setSoTimeout(4000);
-                    socket.getOutputStream().write((key+"\n").getBytes("UTF-8"));
-                    JSONObject response=new JSONObject(new BufferedReader(new InputStreamReader(socket.getInputStream(),"UTF-8")).readLine());
-                    response.getJSONArray("recent");response.getJSONArray("live");response.getJSONArray("quotas");response.getString("state");
-                    main.post(()->{
-                        if(isFinishing()||isDestroyed()||desk!=null)return;
-                        try{
-                            File dir=getExternalFilesDir(null);if(dir==null)throw new IOException();
-                            File target=new File(dir,"desk.json");if(target.exists())throw new IOException();
-                            java.nio.file.Path temp=java.nio.file.Files.createTempFile(dir.toPath(),"pair",".tmp");
-                            try{
-                                java.nio.file.Files.write(temp,new JSONObject().put("devices",new JSONArray().put(node)).toString().getBytes("UTF-8"));
-                                java.nio.file.Files.move(temp,target.toPath());
-                            }finally{java.nio.file.Files.deleteIfExists(temp);}
-                            setIntent(new Intent());recreate();
-                        }catch(Exception err){pairing.setEnabled(true);pairing.setError("无法保存配置 / Cannot save configuration");}
-                    });
-                }catch(Exception err){main.post(()->{pairing.setEnabled(true);pairing.setError("检查网络、地址和令牌 / Check network, address and token");});}
+            pairingPoll=new ConnectionPoll(config.routes(""),workers,main::post,main::postDelayed,SystemClock::elapsedRealtime,new ConnectionPoll.Listener(){
+                public void connected(StatusRoute route,JSONObject snapshot){
+                    if(isFinishing()||isDestroyed()||desk!=null)return;
+                    try{saveFirstNode(node);recreate();}
+                    catch(IOException|JSONException error){
+                        pairing.setEnabled(true);
+                        pairing.setError(lang("无法保存配置","Cannot save configuration"));
+                    }
+                }
+                public void offline(Map<StatusRoute,StatusRoute.Problem> problems){
+                    pairing.setEnabled(true);
+                    pairing.setError(problemSummary(problems));
+                }
             });
+            pairingPoll.check(true);
         }catch(Exception e){pairing.setError("配对链接无效 / Invalid pairing link");}
+    }
+    void saveFirstNode(JSONObject node)throws IOException,JSONException{
+        File dir=getExternalFilesDir(null);
+        if(dir==null)throw new IOException("Missing configuration directory");
+        File target=new File(dir,"desk.json");
+        java.nio.file.Path temp=java.nio.file.Files.createTempFile(dir.toPath(),"pair",".tmp");
+        try{
+            byte[] config=new JSONObject().put("devices",new JSONArray().put(node)).toString().getBytes(StandardCharsets.UTF_8);
+            java.nio.file.Files.write(temp,config);
+            java.nio.file.Files.move(temp,target.toPath());
+        }finally{java.nio.file.Files.deleteIfExists(temp);}
+        setIntent(new Intent());
     }
     void compose() throws Exception{
         boolean portrait=getResources().getConfiguration().orientation==1;
@@ -142,7 +152,11 @@ public class Panel extends Activity {
         clock=text("",36,INK);clock.setTypeface(Typeface.create("sans-serif-medium",0));
         if(desk.header.optBoolean("clock",true))header.addView(clock);
         date=text("",16,MUTED);pad(date,12,0);
-        if(desk.header.optBoolean("date",true))header.addView(date);
+        boolean showDate=desk.header.optBoolean("date",true);
+        if(showDate){
+            date.setSingleLine();date.setEllipsize(TextUtils.TruncateAt.END);
+            header.addView(date,new LinearLayout.LayoutParams(0,-1,1));
+        }
         connections=text("",14,MINT);connections.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
         connections.setOnClickListener(v->inbox(null,true));
         LinearLayout status=col();
@@ -156,9 +170,17 @@ public class Panel extends Activity {
             battery.setCompoundDrawablePadding(dp(4));
             status.addView(battery);
         }
-        if(desk.header.optBoolean("connections",true))status.addView(connections);
-        if(status.getChildCount()>0)header.addView(status,new LinearLayout.LayoutParams(0,-1,1));
-        if(header.getChildCount()>0)root.addView(header,-1,dp(portrait?54:42));
+        boolean showConnections=desk.header.optBoolean("connections",true);
+        if(showConnections)status.addView(connections);
+        if(status.getChildCount()>0)header.addView(status,showDate?new LinearLayout.LayoutParams(-2,-1):new LinearLayout.LayoutParams(0,-1,1));
+        if(showConnections){
+            refreshAll=refreshButton(()->retry(null));
+            refreshAll.setContentDescription(lang("刷新所有设备","Refresh all devices"));
+            LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(english?76:56),dp(48));
+            size.leftMargin=dp(8);
+            header.addView(refreshAll,size);
+        }
+        if(header.getChildCount()>0)root.addView(header,-1,dp(portrait?54:showConnections?48:42));
         LinearLayout body=new LinearLayout(this);body.setOrientation(portrait?1:0);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         scene=new Scene(this,desk);body.addView(scene,portrait?new LinearLayout.LayoutParams(-1,0,1):new LinearLayout.LayoutParams(0,-1,1));
@@ -196,7 +218,18 @@ public class Panel extends Activity {
         updateSpeaker();
         bar.addView(speaker,dp(46),-1);
         if(bar.getChildCount()>0)side.addView(bar,-1,dp(43));
+        for(Desk.Node node:desk.devices)watch(node);
         renderLimits();
+    }
+    Button refreshButton(Runnable action){
+        Button button=new Button(this);
+        button.setAllCaps(false);button.setTextSize(14);button.setTextColor(MINT);
+        button.setMinWidth(0);button.setMinimumWidth(0);pad(button,4,0);
+        button.setSingleLine();button.setEllipsize(TextUtils.TruncateAt.END);
+        button.setBackground(surface(PAPER,8));
+        button.setText(lang("刷新","Refresh"));
+        button.setOnClickListener(v->action.run());
+        return button;
     }
     String actionLabel(String label){
         switch(label){case "任务":return lang(label,"Tasks");case "未读":return lang(label,"Unread");case "息屏":return lang(label,"Sleep");default:return label;}
@@ -281,6 +314,11 @@ public class Panel extends Activity {
         try{return Instant.parse(item.optString(1)).toEpochMilli();}catch(Exception ignored){return 0;}
     }
     void renderLimits(){
+        if(refreshAll!=null){
+            boolean manual=!manualChecks.isEmpty();
+            refreshAll.setText(manual?lang("刷新中","Refreshing"):lang("刷新","Refresh"));
+            refreshAll.setEnabled(!manual);refreshAll.setAlpha(manual?.6f:1f);
+        }
         int online=0,unknown=0;
         for(Desk.Node node:desk.devices){
             if(node.state.equals("unknown"))unknown++;
@@ -294,8 +332,9 @@ public class Panel extends Activity {
         connections.setFocusable(waiting);
         Map<String,JSONArray> plans=new LinkedHashMap<>();
         Map<String,Integer> ranks=new HashMap<>();
+        long now=SystemClock.elapsedRealtime();
         for(Desk.Node node:desk.devices){
-            boolean connected=!node.state.equals("offline")&&!node.state.equals("unknown");
+            boolean connected=node.quotasCurrent(now);
             for(int i=0;i<node.limits.length();i++){
                 JSONArray item=node.limits.optJSONArray(i);
                 if(item==null)continue;
@@ -334,6 +373,15 @@ public class Panel extends Activity {
     }
     AgentSheet agentSheet;
     void showAgents(Desk.Node node){agentSheet=new AgentSheet(this,node);agentSheet.show();}
+    void editConnections(Desk.Node node){
+        if(connectionEditor!=null)return;
+        if(node==null&&pairingPoll!=null){
+            pairingPoll.cancel();
+            pairing.setEnabled(true);
+        }
+        connectionEditor=new ConnectionEditor(this,node);
+        connectionEditor.show();
+    }
     void chooseDevice(){
         String[] labels=new String[desk.devices.size()];
         for(int i=0;i<labels.length;i++)labels[i]=desk.devices.get(i).name;
@@ -388,6 +436,103 @@ public class Panel extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(7);rows.addView(tile,lp);
         tile.addView(text(line,13,MINT));TextView name=text(title,16,INK);name.setPadding(0,dp(4),0,0);tile.addView(name);
     }
+    private void watch(Desk.Node node){
+        node.poller=new ConnectionPoll(node.connections.routes(),workers,main::post,main::postDelayed,SystemClock::elapsedRealtime,
+                new ConnectionPoll.Listener(){
+            @Override public void connected(StatusRoute route,JSONObject snapshot){
+                try{
+                    if(node.currentRoute!=null && node.currentRoute.cloud!=route.cloud)node.events.reconnect();
+                    node.update(snapshot);
+                    node.currentRoute=route;node.connectionDetail="";
+                    audio.enqueue(node.taskCue());
+                    if(node.events.completedThisSnapshot)scene.sweepLamp();
+                    finishRetry(node,true);
+                }catch(JSONException error){
+                    node.markOffline(problemLabel(route,StatusRoute.Problem.INVALID));
+                    finishRetry(node,false);
+                }
+                renderConnection(node);
+            }
+            @Override public void offline(Map<StatusRoute,StatusRoute.Problem> problems){
+                node.markOffline(problemSummary(problems));
+                finishRetry(node,false);
+                renderConnection(node);
+            }
+            @Override public void directMetadata(JSONObject snapshot){
+                node.updateDirectMetadata(snapshot);
+                renderConnection(node);
+            }
+        });
+    }
+
+    private void renderConnection(Desk.Node node){
+        renderLimits();scene.invalidate();
+        if(refreshInbox!=null)refreshInbox.run();
+        if(agentSheet!=null&&agentSheet.node==node)agentSheet.refresh();
+    }
+
+    void retry(Desk.Node selected){
+        if(!active||!manualChecks.isEmpty())return;
+        List<Desk.Node> targets=selected==null?desk.devices:Collections.singletonList(selected);
+        manualTotal=targets.size();manualSuccess=0;
+        manualChecks.addAll(targets);
+        for(Desk.Node node:targets){
+            node.retrying=true;
+            renderConnection(node);
+        }
+        for(Desk.Node node:targets)node.poller.check(true);
+    }
+
+    private void finishRetry(Desk.Node node,boolean success){
+        if(!manualChecks.remove(node))return;
+        node.retrying=false;
+        if(success)manualSuccess++;
+        if(!manualChecks.isEmpty())return;
+        String count=manualSuccess+"/"+manualTotal;
+        String notice=manualSuccess==manualTotal?lang("已刷新","Refreshed"):
+                manualSuccess==0?lang("重试未成功，点设备查看原因","Retry failed. Tap the device for details"):
+                lang("已刷新 "+count+" 台，点离线设备查看原因","Refreshed "+count+" devices. Tap an offline device for details");
+        Toast.makeText(this,notice,Toast.LENGTH_SHORT).show();
+    }
+
+    String problemLabel(StatusRoute route,StatusRoute.Problem problem){
+        if(problem==null)return lang("未收到响应","No response");
+        switch(problem){
+            case ADDRESS:return lang("无法解析地址","Address could not be resolved");
+            case TIMEOUT:return lang("连接或读取超时","Connection or read timed out");
+            case NO_REPLY:return route.cloud?lang("T3 服务暂未返回状态","T3 did not return status"):
+                    lang("服务未返回状态，检查设备令牌和主机服务","No status. Check the device token and host service");
+            case TASK_SOURCE:return lang("服务在线，暂时读不到任务","Service reached, tasks unavailable");
+            case AUTHORIZATION:return lang("请到连接设置重新授权","Reauthorize in Connection settings");
+            case INVALID:return lang("状态数据格式有误","Invalid status data");
+            case WRONG_HOST:return lang("地址和 T3 Connect 指向不同电脑","Address and T3 Connect are for different hosts");
+            default:return route.cloud?lang("连不到 T3 Connect","Cannot reach T3 Connect"):
+                    lang("连不到电脑上的状态服务","Cannot reach the host status service");
+        }
+    }
+
+    String problemSummary(Map<StatusRoute,StatusRoute.Problem> problems){
+        if(problems.isEmpty())return lang("请在连接设置添加地址或授权 T3 Connect","Add an address or authorize T3 Connect in Connection settings");
+        StringJoiner lines=new StringJoiner("\n");
+        problems.forEach((route,problem)->lines.add(route.label+" · "+problemLabel(route,problem)));
+        return lines.toString();
+    }
+
+    private ConnectivityManager networkManager;
+    private Network observedNetwork;
+    private boolean observingNetwork;
+    final Runnable recheckNetwork=()->{if(active)for(Desk.Node node:desk.devices)node.poller.check(true);};
+    final ConnectivityManager.NetworkCallback networkChanges=new ConnectivityManager.NetworkCallback(){
+        @Override public void onAvailable(Network network){main.post(()->networkChanged(network,false));}
+        @Override public void onLost(Network network){main.post(()->networkChanged(network,true));}
+    };
+    private void networkChanged(Network network,boolean lost){
+        if(!active||!observingNetwork)return;
+        if(lost!=network.equals(observedNetwork))return;
+        observedNetwork=lost?null:network;
+        main.removeCallbacks(recheckNetwork);
+        main.postDelayed(recheckNetwork,250);
+    }
     final BroadcastReceiver batteryChanges=new BroadcastReceiver(){
         public void onReceive(Context context,Intent intent){
             int level=intent.getIntExtra(BatteryManager.EXTRA_LEVEL,-1);
@@ -411,42 +556,43 @@ public class Panel extends Activity {
             registerReceiver(batteryChanges,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             observingBattery=true;
         }
-        if(desk!=null){active=true;epoch++;tick.run();poll.run();}}
+        if(desk!=null){
+            active=true;tick.run();
+            networkManager=getSystemService(ConnectivityManager.class);
+            if(networkManager!=null){
+                observedNetwork=networkManager.getActiveNetwork();
+                networkManager.registerDefaultNetworkCallback(networkChanges);
+                observingNetwork=true;
+            }
+            recheckNetwork.run();
+            main.postDelayed(poll,desk.pollMs);
+        }
+    }
     protected void onStop(){
         updates.stop();
         if(observingBattery){unregisterReceiver(batteryChanges);observingBattery=false;}
         audio.stop();if(sweep!=null)sweep.cancel();
-        if(desk!=null)for(Desk.Node node:desk.devices)node.events.reconnect();
-        active=false;epoch++;main.removeCallbacks(tick);main.removeCallbacks(poll);super.onStop();}
-    protected void onDestroy(){workers.shutdownNow();super.onDestroy();}
+        active=false;
+        if(observingNetwork){networkManager.unregisterNetworkCallback(networkChanges);observingNetwork=false;}
+        if(desk!=null)for(Desk.Node node:desk.devices){
+            node.poller.cancel();node.retrying=false;node.events.reconnect();
+        }
+        manualChecks.clear();
+        main.removeCallbacks(tick);main.removeCallbacks(poll);main.removeCallbacks(recheckNetwork);
+        super.onStop();
+    }
+    protected void onDestroy(){
+        if(pairingPoll!=null)pairingPoll.cancel();
+        if(connectionEditor!=null)connectionEditor.close();
+        workers.shutdownNow();
+        super.onDestroy();
+    }
     final Runnable tick=new Runnable(){public void run(){
         LocalDateTime now=LocalDateTime.now();clock.setText(now.format(DateTimeFormatter.ofPattern("HH:mm")));date.setText(now.format(DateTimeFormatter.ofPattern(lang("M月d日  E","MMM d, E"),english?Locale.ENGLISH:Locale.CHINA)));
         scene.invalidate();main.postDelayed(this,1000);
     }};
     final Runnable poll=new Runnable(){public void run(){
-        int gen=epoch;
-        for(Desk.Node n:desk.devices){
-            if(!pending.add(n.id))continue;
-            workers.execute(()->{
-                JSONObject result=null;String diagnostic=lang("状态服务关闭了连接，没有返回数据。请检查服务和设备令牌。","Service closed the connection. Check the service and device token.");
-                try(Socket s=new Socket()){
-                    s.connect(new InetSocketAddress(n.host,n.port),2000);s.setSoTimeout(3500);
-                    s.getOutputStream().write((n.key+"\n").getBytes("UTF-8"));
-                    String line=new BufferedReader(new InputStreamReader(s.getInputStream(),"UTF-8")).readLine();
-                    if(line!=null)result=new JSONObject(line);
-                }catch(UnknownHostException e){diagnostic=lang("无法解析主机地址，请检查地址和私网连接。","Cannot resolve host. Check the address and private network.");}
-                catch(SocketTimeoutException e){diagnostic=lang("连接或读取状态超时，请检查私网和主机服务。","Connection timed out. Check the network and host service.");}
-                catch(ConnectException e){diagnostic=lang("无法建立连接，请检查主机地址、端口和服务。","Cannot connect. Check the host address, port and service.");}
-                catch(JSONException e){diagnostic=lang("主机返回的数据格式无效。","Invalid response from host.");}
-                catch(IOException e){diagnostic=lang("网络连接中断，请检查设备网络。","Connection interrupted. Check the network.");}
-                final String detail=diagnostic;
-                final JSONObject msg=result;
-                main.post(()->{pending.remove(n.id);if(!active||gen!=epoch)return;
-                    try{if(msg==null)throw new IOException();n.update(msg);audio.enqueue(n.taskCue());if(n.events.completedThisSnapshot)scene.sweepLamp();}catch(Exception e){n.connectionDetail=msg==null?detail:lang("主机状态数据不完整。","Incomplete host response.");n.events.reconnect();n.state="offline";n.live=new JSONArray();}
-                    renderLimits();scene.invalidate();if(refreshInbox!=null)refreshInbox.run();if(agentSheet!=null&&agentSheet.node==n)agentSheet.refresh();
-                });
-            });
-        }
+        for(Desk.Node node:desk.devices)node.poller.check(false);
         main.postDelayed(this,desk.pollMs);
     }};
 }

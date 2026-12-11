@@ -57,31 +57,79 @@ final class Desk {
         }
     }
     static class Node {
-        final String id,name,type,host,key;final int port;
+        final String id,name,type;
         final SharedPreferences prefs;final String prefix;
+        final ConnectionSettings connections;
+        ConnectionPoll poller;
+        StatusRoute currentRoute;
+        boolean retrying;
+        long lastSuccess, lastQuotaAt;
+        private long lastSaved;
         String state="unknown", connectionDetail="";
         JSONArray recent,live=new JSONArray(),limits;
         JSONArray sourceUnread=new JSONArray();
         JSONArray tasks;
         final JSONObject entries;
-        Node(JSONObject cfg,SharedPreferences prefs)throws JSONException{
+        Node(JSONObject cfg,SharedPreferences prefs)throws IOException,JSONException{
             this.prefs=prefs;id=cfg.getString("id");prefix="node."+id+".";
-            name=cfg.getString("name");type=cfg.optString("skin","desktop");host=cfg.getString("host");key=cfg.getString("key");port=cfg.optInt("port",13774);
+            name=cfg.getString("name");type=cfg.optString("skin","desktop");
+            connections=new ConnectionSettings(cfg,prefs,prefix);
             entries=cfg.optJSONObject("agentEntries");
             int legacy=cfg.optInt("legacyIndex",-1);
             recent=new JSONArray(prefs.getString(prefix+"recent",legacy<0?"[]":prefs.getString("threads-v2-"+legacy,"[]")));
             limits=new JSONArray(prefs.getString(prefix+"limits",legacy<0?"[]":prefs.getString("limits"+legacy,"[]")));
+            lastSuccess=prefs.getLong(prefix+"lastSuccess",0);
+            lastSaved=lastSuccess;
+            try {
+                JSONObject cached=new JSONObject(prefs.getString(prefix+"snapshot","{}"));
+                JSONArray previousLive=cached.optJSONArray("live");
+                if(previousLive!=null)live=previousLive;
+                tasks=cached.optJSONArray("tasks");
+            } catch(JSONException ignored) {}
         }
         void update(JSONObject msg)throws JSONException{
-            JSONArray r=msg.getJSONArray("recent"), l=msg.getJSONArray("live"), q=msg.getJSONArray("quotas");
-            String next=msg.getString("state");SharedPreferences.Editor e=prefs.edit();
-            sourceUnread=msg.optJSONArray("unread");
-            if(sourceUnread==null)sourceUnread=new JSONArray();
-            if(!r.toString().equals(prefs.getString(prefix+"recent","")))e.putString(prefix+"recent",r.toString());
-            if(!q.toString().equals(prefs.getString(prefix+"limits","")))e.putString(prefix+"limits",q.toString());
+            state=msg.getString("state");
+            recent=msg.getJSONArray("recent");
+            live=msg.getJSONArray("live");
             tasks=msg.optJSONArray("tasks");
-            e.apply();state=next;recent=r;live=l;limits=q;
+            if(msg.has("quotas"))applyUnread(msg);
+            else if(!quotasCurrent(android.os.SystemClock.elapsedRealtime()))sourceUnread=new JSONArray();
+            lastSuccess=System.currentTimeMillis();
+            String cache=new JSONObject().put("live",live).put("tasks",tasks).toString();
+            String recentText=recent.toString();
+            boolean changed=!cache.equals(prefs.getString(prefix+"snapshot","")) ||
+                    !recentText.equals(prefs.getString(prefix+"recent",""));
+            if(changed || lastSuccess-lastSaved>=60_000){
+                prefs.edit().putString(prefix+"snapshot",cache).putString(prefix+"recent",recentText)
+                        .putLong(prefix+"lastSuccess",lastSuccess).apply();
+                lastSaved=lastSuccess;
+            }
             updateLamps();
+        }
+        void updateDirectMetadata(JSONObject snapshot){
+            limits=snapshot.optJSONArray("quotas");
+            applyUnread(snapshot);
+            updateLamps();
+            lastQuotaAt=android.os.SystemClock.elapsedRealtime();
+            String value=limits.toString();
+            if(!value.equals(prefs.getString(prefix+"limits","")))prefs.edit().putString(prefix+"limits",value).apply();
+        }
+        private void applyUnread(JSONObject snapshot){
+            JSONArray unread=snapshot.optJSONArray("unread");
+            sourceUnread=unread==null?new JSONArray():unread;
+        }
+        void markOffline(String detail){
+            state="offline";
+            connectionDetail=detail;
+            events.reconnect();
+            if(lastSuccess!=lastSaved){
+                prefs.edit().putLong(prefix+"lastSuccess",lastSuccess).apply();
+                lastSaved=lastSuccess;
+            }
+        }
+        boolean online(){return !"unknown".equals(state)&&!"offline".equals(state);}
+        boolean quotasCurrent(long now){
+            return online() && lastQuotaAt>0 && now-lastQuotaAt<=2*ConnectionPoll.PROBE_INTERVAL_MS+10_000;
         }
         static final class TaskLamp {
             final String id,state;
@@ -163,7 +211,7 @@ final class Desk {
                 if(row==null)continue;
                 String status=row.optString(1);
                 if("completed".equals(status)||"failed".equals(status))
-                    events.finished(row.optString(0),row.optString(2),"failed".equals(status));
+                    events.finished(row.optString(0),row.optString(4,row.optString(2)),"failed".equals(status));
             }
             return events.finishSnapshot();
         }

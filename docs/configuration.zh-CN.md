@@ -6,7 +6,16 @@
 
 房间背景由项目的像素绘图脚本生成。安装 Python 和 Pillow 后，运行 `python3 art/render_studio.py room.png` 可重绘默认桌景。
 
-复制 `examples/desk.json` 到项目外，将每个设备的 `host` 设为自己的 Tailscale 地址，`key` 填对应状态服务的设备令牌。设备可以增删、改名、换皮肤；`id` 是设备和本地缓存的标识，请为每台机器设置稳定且唯一的值。每页显示皮肤定义的工位数，多出的设备左右滑动换页。
+复制 `examples/desk.json` 到项目外，将每个设备的 `host` 设为局域网或 Tailscale 地址，`key` 填对应状态服务的设备令牌。设备可以增删、改名、换皮肤；`id` 是设备和本地缓存的标识，请为每台机器设置稳定且唯一的值。每页显示皮肤定义的工位数，多出的设备左右滑动换页。
+
+## 刷新和备用连接
+
+首页在线数旁的「刷新」立即检查所有设备。点进一台设备，也可在任务标题旁单独刷新或重试。连接失败时，任务页会显示每条线路的检查结果和上次更新时间。之前取得的任务会标为上次状态。
+
+- **同一台主机有多个地址。** 在设备任务页打开「连接设置」，每行填一个地址，沿用同一状态服务的端口和令牌。初始配置也可在 `host` 之外填写 `"addresses": ["computer.local", "你的 Tailscale 地址"]`。
+- **T3 Connect。** 在 T3 Code 主机启用 T3 Connect，从「共享与访问」复制同一个 T3 环境的 HTTPS MCP URL。在 PixelDesk 首次连接页或该设备的「连接设置」粘贴，按 T3 Code 页面提示选择「只读」并返回 PixelDesk。云连接直接读取 T3 任务，可以在 PixelDesk 主机状态服务不可用时继续工作。余额和 T3 的未读标记需要状态服务。其他 Agent 通过状态服务接入。云授权过期后，可从「连接设置」重新授权。
+
+打开应用、切换网络和手动刷新时，PixelDesk 同时检查已配好的线路，先显示最早拿到的有效任务状态。平时使用当前线路，每约 30 秒比较一次备用线路。备用线路连续两次明显更快时会接管。当前线路失败时，应用会试其余线路。
 
 默认皮肤含笔记本、掌机和显示器三种原创 PNG。房间、设备摆位、精灵、屏幕文字和触摸区域在 `android/assets/skins/studio.json` 定义，坐标单位为原画像素。可以把自定义主题 JSON 和图片放进手机应用配置目录，再修改 `desk.json` 的 `theme`。相对路径优先读取该目录里的文件，其次读 APK 自带素材；改配置后重新启动应用即可。
 
@@ -56,7 +65,7 @@ openssl rand -hex 32 > /path/to/private/device.key
 MI9_STATUS_CONFIG=/path/to/private/status.config.json python3 host/status.py YOUR_TAILSCALE_IP
 ```
 
-在该配置中将 `device_key_path` 指向刚生成的文件，手机端对应设备使用同一令牌。默认 TCP 端口 13774，可通过主机配置的 `port` 和手机设备的 `port` 同步改变。连接走 Tailscale 私网，令牌只用于该只读服务。用户空间模式的 Tailscale 可让服务监听回环地址，再使用 tailnet 内的 TCP Serve 转发。
+在该配置中将 `device_key_path` 指向刚生成的文件，手机端对应设备使用同一令牌。默认 TCP 端口 13774，可通过主机配置的 `port` 和手机设备的 `port` 同步改变。只在可信局域网或 Tailscale 私网内开放此服务。主机可用 `python3 host/status.py LAN_IP TAILSCALE_IP` 同时监听两个地址。某个地址暂时不可用时，状态服务会保留其他监听并定期重试。用户空间模式的 Tailscale 可让服务监听回环地址，再使用 tailnet 内的 TCP Serve 转发。
 
 数据源支持 T3 窗口百分比、Tokei Antigravity、GoGauge 授信余额及 DeepSeek 官方余额查询。后两者金额与订阅百分比分开显示。DeepSeek API 凭据留在主机环境变量或本地私有配置指向的凭据文件；手机只接收显示值、观测时间和状态。首页用像素卡显示每家一个代表额度或账户余额。点卡片查看全部时间窗和采样时间，同名套餐合并显示。每页最多六项；有更多来源时点页码切换。图标、颜色、简称和优先显示的窗口可用 desk.json 的 meters 字段指定 JSON 文件覆盖（格式见 android/assets/skins/meters.json）。
 
@@ -71,7 +80,7 @@ MI9_STATUS_CONFIG=/path/to/private/status.config.json python3 host/status.py YOU
 }
 ```
 
-让 Agent 的生命周期回调、自动化脚本或调度器在任务开始、等待答复及结束时写入完整的 UTF-8 JSON 快照。先写同目录下的临时文件，再原子替换正式文件。首次启动前可写入 `{"tasks":[]}` 表示空闲。服务在每次手机查询时重读文件。文件丢失或无效时本次查询无响应，手机显示离线。
+让 Agent 的生命周期回调、自动化脚本或调度器在任务开始、等待答复及结束时写入完整的 UTF-8 JSON 快照。先写同目录下的临时文件，再原子替换正式文件。首次启动前可写入 `{"tasks":[]}` 表示空闲。服务在每次手机查询时重读文件。文件丢失或无效时，已通过令牌验证的手机会收到 `{"error":"task_source_unavailable"}`。
 
 ```json
 {
@@ -150,4 +159,4 @@ python3 examples/publish_task.py --id example-1 --agent "Local CLI" --title "本
 
 ### 无 USB 首次连接
 
-安装 APK 后，手机与主机连同一可信 Wi-Fi 或 Tailscale 网络。启动主机状态服务，然后运行 `python3 host/pair.py 主机地址 /path/to/status.config.json`。把输出的私密链接传给自己的手机，打开链接或粘贴到 PixelDesk 首屏，点「连接」。链接包含可重复使用的只读设备令牌，请勿公开。连接成功后下次打开会自动重连。手机只需安装 PixelDesk；有网页入口的 Agent 可以交给浏览器操作。
+安装 APK 后，手机与主机连同一可信 Wi-Fi 或 Tailscale 网络。启动主机状态服务，然后运行 `python3 host/pair.py 主机地址 /path/to/status.config.json`。同一台电脑的备用地址可用 `--also-host 备用地址` 一起写入链接。把输出的私密链接传给自己的手机，打开链接或粘贴到 PixelDesk 首屏，点「连接」。链接包含可重复使用的只读设备令牌，请勿公开。连接成功后下次打开会自动重连。手机只需安装 PixelDesk，有网页入口的 Agent 可以交给浏览器操作。

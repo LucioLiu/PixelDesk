@@ -3,6 +3,7 @@ package home.desk.clock;
 import android.app.Dialog;
 import android.content.Intent;
 import android.net.Uri;
+import android.text.TextUtils;
 import android.view.*;
 import android.widget.*;
 import org.json.*;
@@ -14,26 +15,51 @@ final class AgentSheet {
     final Desk.Node node;
     final Dialog dialog;
     final LinearLayout rows;
+    TextView status;
+    Button retry;
     String last="";
     AgentSheet(Panel panel,Desk.Node node){
         this.panel=panel; this.node=node; dialog=new Dialog(panel); rows=panel.col();
     }
     void show(){
         LinearLayout page=panel.col();page.setBackground(panel.surface(Panel.BG,16));panel.pad(page,16,16);
-        page.addView(panel.text(node.name+panel.lang("  /  任务","  /  Tasks"),21,Panel.INK),-1,panel.dp(46));
+        LinearLayout header=new LinearLayout(panel);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title=panel.text(node.name+panel.lang("  /  任务","  /  Tasks"),21,Panel.INK);
+        title.setSingleLine();title.setEllipsize(TextUtils.TruncateAt.END);
+        header.addView(title,new LinearLayout.LayoutParams(0,-1,1));
+        retry=panel.refreshButton(()->panel.retry(node));
+        header.addView(retry,panel.dp(panel.english?84:62),-1);
+        page.addView(header,-1,panel.dp(48));
+        status=panel.text("",14,Panel.MUTED);panel.pad(status,0,8);
+        page.addView(status,-1,-2);
         ScrollView scroll=new ScrollView(panel);scroll.addView(rows);page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(panel);page.addView(bar,-1,panel.dp(42));
         panel.button(bar,panel.lang("返回","Back"),dialog::dismiss);
         panel.button(bar,panel.lang("未读回执","Unread"),()->{dialog.dismiss();panel.inbox(node,false);});
+        panel.button(bar,panel.lang("连接设置","Connection"),()->panel.editConnections(node));
         dialog.setOnDismissListener(d->{if(panel.agentSheet==this)panel.agentSheet=null;});
         dialog.setContentView(page);Window w=dialog.getWindow();w.setBackgroundDrawableResource(android.R.color.transparent);w.setGravity(Gravity.BOTTOM);dialog.show();
         w.setLayout(-1,Math.min(panel.getResources().getDisplayMetrics().heightPixels*4/5,panel.dp(600)));refresh();
     }
     void refresh(){
-        boolean offline="offline".equals(node.state)||"unknown".equals(node.state);
+        boolean offline=!node.online();
+        retry.setEnabled(panel.manualChecks.isEmpty());
+        retry.setAlpha(retry.isEnabled()?1f:.6f);
+        retry.setText(node.retrying?panel.lang("重试中","Retrying"):offline?panel.lang("重试","Retry"):panel.lang("刷新","Refresh"));
+        String updated=node.lastSuccess>0?panel.stamp(java.time.Instant.ofEpochMilli(node.lastSuccess).toString()):"";
+        if(node.retrying)status.setText(panel.lang("正在重新获取任务状态…","Checking task status…"));
+        else if(!offline)status.setText(node.currentRoute.label+panel.lang(" · 更新于 "," · Updated at ")+updated);
+        else if("unknown".equals(node.state))status.setText(panel.lang("正在连接设备…","Connecting to device…"));
+        else status.setText(panel.lang("连接失败，正在自动重试","Connection failed. Retrying automatically"));
+        if(offline&&!updated.isEmpty())status.append(panel.lang("\n上次更新 ","\nLast updated ")+updated);
         String key=node.state+"|"+node.connectionDetail+"|"+node.sourceUnread+"|"+node.tasks+"|"+(node.tasks==null?node.live.toString()+node.recent:"");
         if(last.equals(key))return;last=key;rows.removeAllViews();
-        if(offline){rows.addView(panel.text("unknown".equals(node.state)?panel.lang("正在连接设备…","Connecting to device…"):node.connectionDetail+panel.lang(" 正在自动重试。"," Retrying automatically."),16,Panel.MUTED));return;}
+        if(offline){
+            if(!node.connectionDetail.isEmpty())panel.card(rows,panel.lang("连接详情","Connection details"),node.connectionDetail,null);
+            if(node.lastSuccess==0&&node.recent.length()==0)return;
+            rows.addView(panel.text(panel.lang("上次取得的任务状态","Last known tasks"),15,Panel.MUTED),-1,panel.dp(40));
+        }
         for(JSONArray r:node.unread()){
             if("failed".equals(r.optString(1)))panel.card(rows,panel.lang("来源报告任务失败 · 在原工具查看错误详情","Task failed · open the source for details"),r.optString(3),null);
         }
@@ -51,7 +77,8 @@ final class AgentSheet {
                 JSONArray r=node.recent.optJSONArray(i);if(r!=null)addLegacy(old,r.optString(3),"failed".equals(r.optString(1))?"failed":"completed");
             }
         }
-        if(groups.isEmpty())rows.addView(panel.text(panel.lang("设备在线，暂无任务","Device online · no tasks"),16,Panel.MUTED));
+        if(groups.isEmpty())rows.addView(panel.text(offline?panel.lang("上次暂无任务","No tasks at last update"):
+                panel.lang("设备在线，暂无任务","Device online · no tasks"),16,Panel.MUTED));
         for(String agent:groups.keySet()){
             JSONObject entry=node.entries==null?null:node.entries.optJSONObject(agent);
             URI home=url(entry==null?"":entry.optString("url"));
