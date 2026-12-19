@@ -4,7 +4,11 @@
 
 Turn a spare Android phone into a pixel-art desk. See when your AI agents are working, need your input, or have finished. You can also display usage limits and API balances.
 
-## First setup
+## Use the clock on its own
+
+Starting with 4.5.0, a fresh install opens the clock, date, battery and pixel scene without pairing. Use Home or system gestures to switch apps. The screen stays awake while PixelDesk is visible unless you turn this off in Settings. Existing pairings are preserved.
+
+## Optional setup for tasks and usage
 
 **Connect your Android phone to your computer with a USB data cable and ask your coding agent to set up PixelDesk.** Android 9 or later is required. The agent can install the app with ADB and set up the status service on your computer. Follow the prompts on your phone to authorize USB debugging.
 

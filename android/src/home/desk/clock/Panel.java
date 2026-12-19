@@ -80,15 +80,28 @@ public class Panel extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);lp.setMargins(dp(2),0,dp(2),0);row.addView(t,lp);
     }
     public void onCreate(Bundle saved){
-        super.onCreate(saved);updates=new Updates(this);english=getSharedPreferences("Panel",0).getBoolean("english",false);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        super.onCreate(saved);updates=new Updates(this);english=getSharedPreferences("Panel",0).getBoolean("english",false);
         if(Build.VERSION.SDK_INT>=29)getWindow().getDecorView().setForceDarkAllowed(false);
-        getWindow().getDecorView().setSystemUiVisibility(5894);
+
         try{desk=new Desk(this);compose();}catch(Exception e){
             desk=null;pairingPage();
         }
-        if(desk==null)acceptLink(getIntent());
+        acceptLink(getIntent());
     }
     EditText pairing;
+    Dialog pairingDialog;
+    boolean standalone(){return desk!=null && desk.devices.isEmpty();}
+    void showPairing(){
+        if(pairingDialog!=null)return;
+        pairingDialog=new Dialog(this);
+        pairingPage();
+        pairingDialog.setOnDismissListener(d->{
+            if(pairingPoll!=null){pairingPoll.cancel();pairingPoll=null;}
+            pairingDialog=null;
+        });
+        pairingDialog.show();
+        pairingDialog.getWindow().setLayout((int)(getResources().getDisplayMetrics().widthPixels*.94),-2);
+    }
     void pairingPage(){
         LinearLayout page=col();page.setBackgroundColor(BG);pad(page,20,24);page.setGravity(Gravity.CENTER_VERTICAL);
         page.addView(text("PixelDesk",28,INK));
@@ -98,15 +111,22 @@ public class Panel extends Activity {
         settingRow(page,"连接 / Connect",()->connectLink(pairing.getText().toString().trim()));
         settingRow(page,"通过 T3 Connect 授权 / Connect via T3",()->editConnections(null));
         settingRow(page,updates.label(),()->updates.check(true));
-        setContentView(page);
+        ScrollView scroll=new ScrollView(this);scroll.addView(page);
+        if(pairingDialog==null)setContentView(scroll);
+        else{
+            settingRow(page,lang("取消","Cancel"),()->pairingDialog.dismiss());
+            pairingDialog.setContentView(scroll);
+        }
     }
     protected void onNewIntent(Intent intent){
-        super.onNewIntent(intent);if(desk==null)acceptLink(intent);
+        super.onNewIntent(intent);acceptLink(intent);
     }
     void acceptLink(Intent intent){
         if(Intent.ACTION_VIEW.equals(intent.getAction())&&intent.getData()!=null&&
                 "pixeldesk".equals(intent.getData().getScheme())&&"pair".equals(intent.getData().getHost())){
-            pairing.setText(intent.getDataString());
+            if(standalone())showPairing();
+            if(desk==null || standalone())pairing.setText(intent.getDataString());
+            setIntent(new Intent());
         }
     }
     void connectLink(String raw){
@@ -118,7 +138,7 @@ public class Panel extends Activity {
             pairing.setEnabled(false);
             pairingPoll=new ConnectionPoll(config.routes(""),workers,main::post,main::postDelayed,SystemClock::elapsedRealtime,new ConnectionPoll.Listener(){
                 public void connected(StatusRoute route,JSONObject snapshot){
-                    if(isFinishing()||isDestroyed()||desk!=null)return;
+                    if(isFinishing()||isDestroyed()||(desk!=null&&!standalone()))return;
                     try{saveFirstNode(node);recreate();}
                     catch(IOException|JSONException error){
                         pairing.setEnabled(true);
@@ -173,7 +193,7 @@ public class Panel extends Activity {
         boolean showConnections=desk.header.optBoolean("connections",true);
         if(showConnections)status.addView(connections);
         if(status.getChildCount()>0)header.addView(status,showDate?new LinearLayout.LayoutParams(-2,-1):new LinearLayout.LayoutParams(0,-1,1));
-        if(showConnections){
+        if(showConnections&&!standalone()){
             refreshAll=refreshButton(()->retry(null));
             refreshAll.setContentDescription(lang("刷新所有设备","Refresh all devices"));
             LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(english?76:56),dp(48));
@@ -184,11 +204,12 @@ public class Panel extends Activity {
         LinearLayout body=new LinearLayout(this);body.setOrientation(portrait?1:0);
         root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         scene=new Scene(this,desk);body.addView(scene,portrait?new LinearLayout.LayoutParams(-1,0,1):new LinearLayout.LayoutParams(0,-1,1));
-        side=col();pad(side,14,6);body.addView(side,portrait?new LinearLayout.LayoutParams(-1,dp(249)):new LinearLayout.LayoutParams(dp(286),-1));
+        side=col();pad(side,14,6);body.addView(side,portrait?new LinearLayout.LayoutParams(-1,dp(standalone()?168:249)):new LinearLayout.LayoutParams(dp(286),-1));
         source=text("",14,MINT);side.addView(source,-1,dp(28));
         quotaRows=col();side.addView(quotaRows,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout bar=new LinearLayout(this);
-        for(int i=0;i<desk.actions.length();i++){
+        if(standalone())button(bar,lang("连接电脑","Connect host"),this::showPairing);
+        else for(int i=0;i<desk.actions.length();i++){
             JSONObject action=desk.actions.getJSONObject(i);
             switch(action.getString("type")){
                 case "app":
@@ -216,7 +237,7 @@ public class Panel extends Activity {
             updateSpeaker();
         });
         updateSpeaker();
-        bar.addView(speaker,dp(46),-1);
+        if(!standalone())bar.addView(speaker,dp(46),-1);
         if(bar.getChildCount()>0)side.addView(bar,-1,dp(43));
         for(Desk.Node node:desk.devices)watch(node);
         renderLimits();
@@ -238,13 +259,27 @@ public class Panel extends Activity {
         speaker.setText(audio.muted?"🔇":"🔊");
         speaker.setContentDescription(audio.muted?lang("恢复任务音效","Unmute task sounds"):lang("静音任务音效","Mute task sounds"));
     }
+    void applyScreenPreference(){
+        if(active && getSharedPreferences("Panel",0).getBoolean("keepAwake",true))
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
     void settings(){
         Dialog dialog=new Dialog(this);
         LinearLayout page=col();pad(page,18,16);page.setBackground(surface(BG,14));
         page.addView(text(lang("设置","Settings"),22,INK),-1,dp(46));
-        settingRow(page,lang("显示风格与演示","Display styles & demo")+"   ›",()->{dialog.dismiss();previewStyles();});
+        if(!standalone())settingRow(page,lang("显示风格与演示","Display styles & demo")+"   ›",()->{dialog.dismiss();previewStyles();});
+        Switch awake=new Switch(this);
+        awake.setText(lang("使用时保持屏幕常亮","Keep screen on while open"));
+        awake.setTextColor(INK);
+        awake.setChecked(getSharedPreferences("Panel",0).getBoolean("keepAwake",true));
+        awake.setOnCheckedChangeListener((v,on)->{
+            getSharedPreferences("Panel",0).edit().putBoolean("keepAwake",on).apply();
+            applyScreenPreference();
+        });
+        page.addView(awake,-1,dp(56));
         String[] sounds={lang("清音","Pure tone"),lang("街机","Arcade"),lang("铃音","Bell")};
-        settingRow(page,lang("任务音效 · ","Task sound · ")+sounds[audio.style]+"   ›",()->{
+        if(!standalone())settingRow(page,lang("任务音效 · ","Task sound · ")+sounds[audio.style]+"   ›",()->{
             dialog.dismiss();
             new AlertDialog.Builder(this).setTitle(lang("任务音效","Task sound"))
                 .setSingleChoiceItems(sounds,audio.style,(choice,index)->{
@@ -263,7 +298,11 @@ public class Panel extends Activity {
                 }).show();
         });
         settingRow(page,updates.label()+"   ›",()->{dialog.dismiss();updates.check(true);});
-        settingRow(page,lang("返回桌面","Back to desk"),dialog::dismiss);
+        settingRow(page,lang("回到手机桌面","Go to phone home screen"),()->{
+            dialog.dismiss();
+            startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        });
+        settingRow(page,lang("关闭设置","Close settings"),dialog::dismiss);
         ScrollView scroll=new ScrollView(this);scroll.addView(page);dialog.setContentView(scroll);dialog.show();
         dialog.getWindow().setLayout((int)(getResources().getDisplayMetrics().widthPixels*.90),-2);
     }
@@ -297,7 +336,7 @@ public class Panel extends Activity {
         button(controls,lang("表情","Faces"),()->{sample.terminalMode=false;play.display();});
         button(controls,lang("下一状态","Next"),play::run);
         LinearLayout bar=new LinearLayout(this);page.addView(bar,-1,dp(46));
-        button(bar,lang("返回桌面","Back to desk"),dialog::dismiss);
+        button(bar,lang("返回工作台","Back to desk"),dialog::dismiss);
         button(bar,lang("使用此风格","Apply style"),()->{
             scene.terminalMode=sample.terminalMode;
             getSharedPreferences("Panel",0).edit().putBoolean("terminalMode",scene.terminalMode).apply();
@@ -314,6 +353,17 @@ public class Panel extends Activity {
         try{return Instant.parse(item.optString(1)).toEpochMilli();}catch(Exception ignored){return 0;}
     }
     void renderLimits(){
+        if(standalone()){
+            connections.setText(lang("独立模式","Standalone"));
+            connections.setOnClickListener(null);
+            source.setText(lang("像素时钟","Pixel clock"));
+            quotaRows.removeAllViews();
+            TextView hint=text(lang("无需电脑即可使用时钟和桌景。连接电脑后可查看任务、套餐与余额。",
+                "The clock and scene work offline. Connect a host for tasks, plans and balances."),16,INK);
+            hint.setGravity(Gravity.CENTER_VERTICAL);
+            quotaRows.addView(hint,-1,-1);
+            return;
+        }
         if(refreshAll!=null){
             boolean manual=!manualChecks.isEmpty();
             refreshAll.setText(manual?lang("刷新中","Refreshing"):lang("刷新","Refresh"));
@@ -557,7 +607,8 @@ public class Panel extends Activity {
             observingBattery=true;
         }
         if(desk!=null){
-            active=true;tick.run();
+            active=true;applyScreenPreference();tick.run();
+            if(standalone())return;
             networkManager=getSystemService(ConnectivityManager.class);
             if(networkManager!=null){
                 observedNetwork=networkManager.getActiveNetwork();
@@ -572,7 +623,7 @@ public class Panel extends Activity {
         updates.stop();
         if(observingBattery){unregisterReceiver(batteryChanges);observingBattery=false;}
         audio.stop();if(sweep!=null)sweep.cancel();
-        active=false;
+        active=false;applyScreenPreference();
         if(observingNetwork){networkManager.unregisterNetworkCallback(networkChanges);observingNetwork=false;}
         if(desk!=null)for(Desk.Node node:desk.devices){
             node.poller.cancel();node.retrying=false;node.events.reconnect();
@@ -582,6 +633,7 @@ public class Panel extends Activity {
         super.onStop();
     }
     protected void onDestroy(){
+        if(pairingDialog!=null)pairingDialog.dismiss();
         if(pairingPoll!=null)pairingPoll.cancel();
         if(connectionEditor!=null)connectionEditor.close();
         workers.shutdownNow();

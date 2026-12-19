@@ -40,7 +40,7 @@ final class Scene extends View {
         width=desk.skin.getJSONArray("size").getInt(0);height=desk.skin.getJSONArray("size").getInt(1);
         slots=desk.skin.getJSONArray("slots");if(slots.length()==0)throw new JSONException("没有设备位置");
         for(Desk.Node n:desk.devices)if(!sprites.containsKey(n.type))sprites.put(n.type,new Sprite(desk,desk.sprite(n.type)));
-        setContentDescription(panel.lang("像素工作桌。点设备打开它的任务；设备较多时左右滑动换页。","Pixel desk. Tap a device for tasks. Swipe for more devices."));setClickable(true);
+        setContentDescription(desk.devices.isEmpty()?panel.lang("像素时钟。点窗户预览不同时间的窗景。","Pixel clock. Tap the window to preview different times of day."):panel.lang("像素工作桌。点设备打开它的任务；设备较多时左右滑动换页。","Pixel desk. Tap a device for tasks. Swipe for more devices."));setClickable(true);
     }
     private void image(Canvas c,Bitmap b,RectF r){paint.setColor(-1);paint.setFilterBitmap(false);c.drawBitmap(b,null,r,paint);}
     private void drawSprite(Canvas c,Sprite s){

@@ -18,7 +18,9 @@ final class Desk {
     Desk(Context context) throws Exception {
         this.context=context;
         files=context.getExternalFilesDir(null);
-        JSONObject cfg=new JSONObject(text(open("desk.json")));
+        boolean standalone=files!=null && !new File(files,"desk.json").exists();
+        JSONObject cfg=standalone ? new JSONObject().put("devices",new JSONArray())
+                : new JSONObject(text(open("desk.json")));
         JSONObject layout=new JSONObject(text(open("layout.json")));
         header=cfg.has("header")?cfg.getJSONObject("header"):layout.getJSONObject("header");
         actions=cfg.has("actions")?cfg.getJSONArray("actions"):layout.getJSONArray("actions");
@@ -33,7 +35,7 @@ final class Desk {
             if(!ids.add(node.id))throw new IOException("重复设备 ID");
             devices.add(node);
         }
-        if(devices.isEmpty())throw new IOException("设备列表为空");
+        if(!standalone && devices.isEmpty())throw new IOException("设备列表为空");
     }
     private InputStream open(String path) throws IOException {
         if(path.startsWith("/")||path.contains(".."))throw new IOException("配置资源路径无效");

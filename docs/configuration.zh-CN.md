@@ -2,6 +2,12 @@
 
 [返回中文首页](../README.zh-CN.md) · [手动配对示例](setup.md)
 
+## 独立使用和退出
+
+4.5.0 起，PixelDesk 作为普通应用打开，保留系统导航。没有设备配置时直接显示本机时钟、电量和桌景，点「连接电脑」可配对。已有配置的设备继续按原配置加载。连接中断时，保留上次取得的缓存。
+
+点齿轮可以关闭「使用时保持屏幕常亮」，也可点「回到手机桌面」。切换到其他应用后，手机恢复系统的自动息屏设置。旧版用户如果按主页键反复回到 PixelDesk，可从通知栏进入系统设置，搜索「默认桌面」并选择系统桌面。升级后若系统提示选择主屏应用，选择原手机桌面。
+
 ## 配置一张工作桌
 
 房间背景由项目的像素绘图脚本生成。安装 Python 和 Pillow 后，运行 `python3 art/render_studio.py room.png` 可重绘默认桌景。
@@ -53,7 +59,7 @@ adb shell am force-stop home.desk.clock
 adb shell am start -n home.desk.clock/.Panel
 ```
 
-首次构建会在 build 里生成本地测试签名。升级已有安装需使用同一签名，通过 `SIGNING_KEYSTORE` 与 `PIXELDESK_STORE_PASS` 指定。应用可选作主屏；手动息屏使用 Android 无障碍服务，首次使用可按提示启用。
+首次构建会在 build 里生成本地测试签名。升级已有安装需使用同一签名，通过 `SIGNING_KEYSTORE` 与 `PIXELDESK_STORE_PASS` 指定。手动息屏使用可选的 Android 无障碍服务。常亮和返回手机桌面均无需该权限。
 
 ## 每台主机的状态服务
 
