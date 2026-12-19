@@ -131,8 +131,40 @@ def command_quota(config):
     return observed, [], display, stale, metadata
 
 
+def usage_problem(limits):
+    # Never forward upstream messages (which may include private identifiers).
+    issue = limits.get("unavailable") or {}
+    message = issue.get("message") or ""
+    if limits.get("needsUsageAccess"):
+        return "usage_access"
+    if message.startswith("Update Antigravity to "):
+        return "update_antigravity"
+    if message.startswith("Sign in with Google"):
+        return "google_login"
+    if issue.get("reason") == "probeFailed":
+        return "retry_provider"
+    return None
+
+
 def read_source(config):
     kind = config["kind"]
+    if kind == "antigravity_auto":
+        # Only combine sources explicitly configured for the same account.
+        sources = [dict(config, kind="t3", path=config["t3_path"]),
+                   dict(config, kind="tokei_antigravity")]
+        values = [safe_read(src) for src in sources]
+        valid = [v for v in values if v and v[1] and v[0] <= datetime.now(timezone.utc)]
+        if valid:
+            best = max(valid, key=lambda v: (not v[3], v[0]))
+            if best is values[0]:
+                labels = {"Gemini Models · Weekly": "Gemini 周", "Gemini Models · 5-hour": "Gemini 5h",
+                          "Claude and GPT models · Weekly": "Claude/GPT 周", "Claude and GPT models · 5-hour": "Claude/GPT 5h"}
+                for row in best[1]:
+                    row[0] = labels.get(row[0], row[0])
+            return best
+        if values[0] and not values[0][1]:
+            return values[0]
+        return None
     if kind == "deepseek_balance":
         return deepseek_balance(config)
     if kind == "external_command":
@@ -145,12 +177,15 @@ def read_source(config):
 
     if kind == "t3":
         limits = data.get("usageLimits") or {}
+        reason = usage_problem(limits)
+        if data.get("enabled") and reason and not limits.get("windows"):
+            return None, [], "暂不可用", False, {"reason": reason}
         if not data.get("enabled") or not limits.get("windows"):
             return None
         windows = remaining_windows(limits["windows"], "label", "usedPercent")
         return timestamp(limits["checkedAt"]), windows, "", bool(limits.get("stale"))
     if kind == "tokei_antigravity":
-        quota = data["antigravity"]
+        quota = data.get("antigravity") or {}
         if not quota.get("available"):
             return None
         windows = remaining_windows(quota["windows"], "title", "used_pct")
@@ -208,6 +243,8 @@ class QuotaSource:
             return None
 
         observed, windows, display, stale = value[:4]
+        if observed is None:
+            return [self.name, "", [], display, value[4]]
         age = (datetime.now(timezone.utc) - observed).total_seconds()
         if age < -300:
             return [self.name, "", [], "暂不可用"]

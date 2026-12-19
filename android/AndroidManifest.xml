@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="home.desk.clock"
-    android:versionCode="12"
-    android:versionName="4.5.0">
+    android:versionCode="13"
+    android:versionName="4.5.1">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="30"/>
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>

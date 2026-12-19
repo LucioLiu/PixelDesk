@@ -12,12 +12,12 @@
       "name": "OpenCode Go",
       "kind": "t3",
       "path": "~/.t3/caches/opencode.json",
-      "stale_after_seconds": 1800,
-      "show_unavailable": false
+      "stale_after_seconds": 1800
     },
     {
       "name": "Antigravity",
-      "kind": "tokei_antigravity",
+      "kind": "antigravity_auto",
+      "t3_path": "~/.t3/caches/antigravity.json",
       "path": "~/.tokei/last_usage.json",
       "stale_after_seconds": 300
     },

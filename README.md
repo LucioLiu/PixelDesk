@@ -18,6 +18,10 @@ To upgrade, use Settings → **Check for updates** or install over the previous 
 - **Other agents, synced T3 unread markers, quotas and balances** require a computer or server running the PixelDesk status service with the relevant data sources configured. Use a trusted LAN or Tailscale network. The default is TCP port 13774 on the host. Do not expose it to the public internet. Phone-only AI account balance queries are not supported.
 - **Away from home**, keep both devices on the same Tailscale network. When a host sleeps, shuts down or loses connectivity, its data stops updating. Cached values are historical. The clock still works.
 
+## Missing a usage card?
+
+Tap **Manage** beside **Plans & balances** to restore a hidden card. Tap a failed card for instructions. Detailed diagnostics require the updated host module `host/quota_sources.py`. Restart the service after updating and remove `show_unavailable: false` for sources you want to keep visible. Installing the APK alone does not update the host.
+
 ## Optional setup for tasks and usage
 
 **Connect your Android phone to your computer with a USB data cable and ask your coding agent to set up PixelDesk.** Android 9 or later is required. The agent can install the app with ADB and set up the status service on your computer. Follow the prompts on your phone to authorize USB debugging.

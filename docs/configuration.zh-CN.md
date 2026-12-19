@@ -61,6 +61,14 @@ adb shell am start -n home.desk.clock/.Panel
 
 首次构建会在 build 里生成本地测试签名。升级已有安装需使用同一签名，通过 `SIGNING_KEYSTORE` 与 `PIXELDESK_STORE_PASS` 指定。手动息屏使用可选的 Android 无障碍服务。常亮和返回手机桌面均无需该权限。
 
+## 用量卡片消失或没有数字
+
+1. 在手机上点「套餐与余额」旁的「管理」，或点齿轮 →「用量管理」。勾选要放回首页的服务。这里只列出电脑已提供的服务。
+2. 卡片上有「点此查看步骤」时，点开查看电脑端要做什么。比如在 T3 Code 设置里找到 OpenCode，开启「用量访问」，或更新 Antigravity。电脑能看到额度后，点手机的「刷新主机」。刷新只会重读主机数据，无法代替第三方登录或授权。
+3. 如果列表里没有这项服务，先确认已连接 PixelDesk 状态服务。只连 T3 Connect 无法取得额度。再检查电脑的 `quota_sources`，删除对应项的 `show_unavailable: false` 并重启服务，让故障时也能看到卡片。
+
+旧版主机要显示详细原因，请更新主机的 `host/quota_sources.py`，保留自己的配置和设备令牌，重启状态服务。Antigravity 可按[样例配置](../host/status.config.sample.json)使用 `antigravity_auto`，同时检查 T3 和 Tokei。仅对同一账号使用这两种来源。如使用不同账号，请分别配置为两个不同名称的 `t3` 和 `tokei_antigravity` 服务。
+
 ## 每台主机的状态服务
 
 `host/status.py` 需要 Python 3.9+，默认通过 SQLite 读取 T3 的本地状态库，也可以读取其他 Agent 发布的 JSON 快照。复制 `host/status.config.sample.json` 到项目外，删掉不用的额度源，调整剩下的路径。每个主机单独配置，未配置任何额度源时也能显示任务。
@@ -165,4 +173,4 @@ python3 examples/publish_task.py --id example-1 --agent "Local CLI" --title "本
 
 ### 无 USB 首次连接
 
-安装 APK 后，手机与主机连同一可信 Wi-Fi 或 Tailscale 网络。启动主机状态服务，然后运行 `python3 host/pair.py 主机地址 /path/to/status.config.json`。同一台电脑的备用地址可用 `--also-host 备用地址` 一起写入链接。把输出的私密链接传给自己的手机，打开链接或粘贴到 PixelDesk 首屏，点「连接」。链接包含可重复使用的只读设备令牌，请勿公开。连接成功后下次打开会自动重连。手机只需安装 PixelDesk，有网页入口的 Agent 可以交给浏览器操作。
+安装 APK 后，手机与主机连同一可信 Wi-Fi 或 Tailscale 网络。启动主机状态服务，然后运行 `python3 host/pair.py 主机地址 /path/to/status.config.json`。同一台电脑的备用地址可用 `--also-host 备用地址` 一起写入链接。把输出的私密链接传给自己的手机，打开链接或点 PixelDesk 的「连接电脑」后粘贴，点「连接」。链接包含可重复使用的只读设备令牌，请勿公开。连接成功后下次打开会自动重连。手机只需安装 PixelDesk，有网页入口的 Agent 可以交给浏览器操作。

@@ -14,6 +14,22 @@ final class Meter extends View {
     final int color,percent;final boolean stale;
     final Paint p=new Paint();
     static final String[] DIGITS={"111101101101111","010110010010111","111001111100111","111001111001111","101101111001001","111100111001111","111100111101111","111001001001001","111101111101111","111101111001111"};
+    static String reason(JSONArray item){
+        JSONObject meta=item.optJSONObject(4);
+        return meta==null?"":meta.optString("reason");
+    }
+    static String status(Panel panel,JSONArray item){
+        switch(reason(item)){
+            case "usage_access":return panel.lang("电脑未开启用量","Enable on PC");
+            case "update_antigravity":return panel.lang("电脑版本过旧","Update on PC");
+            case "google_login":return panel.lang("电脑需登录","Sign in on PC");
+            case "retry_provider":return panel.lang("读取失败","Read failed");
+        }
+        if(item.optString(1).isEmpty())return panel.lang("暂无数据","No data");
+        if(item.optString(3).contains("离线"))return panel.lang("离线缓存","Offline");
+        if(item.optString(3).contains("过期"))return panel.lang("上次读数","Last reading");
+        return "";
+    }
     Meter(Panel panel,JSONArray item,JSONObject opts){
         super(panel);this.panel=panel;this.item=item;if(opts==null)opts=new JSONObject();
         name=opts.optString("short",item.optString(0));icon=opts.optJSONArray("icon");
@@ -35,7 +51,7 @@ final class Meter extends View {
             value=money.matches(".*(USD|CNY) [0-9.]+")?money.substring(money.lastIndexOf(' ')+1):"—";
             period=money.contains("USD")?"USD":money.contains("CNY")?"CNY":"";
         }
-        setContentDescription(name+" "+period+" "+value+(percent>=0?"%":"")+(stale?panel.lang(" 数据过期"," · stale"):""));setFocusable(true);
+        setContentDescription(name+" "+period+" "+value+(percent>=0?"%":"")+" "+status(panel,item));setFocusable(true);
         setOnClickListener(v->showDetails());
     }
     String localTime(String iso){
@@ -54,7 +70,28 @@ final class Meter extends View {
         LinearLayout rows=panel.col();ScrollView scroll=new ScrollView(panel);scroll.addView(rows);
         JSONArray windows=item.optJSONArray(2);
         int count=windows==null?0:windows.length();
-        if(count>0){
+        if(item.optString(1).isEmpty()){
+            String guide;
+            String service=item.optString(0).equals("OpenCode Go")?"OpenCode":item.optString(0);
+            switch(reason(item)){
+                case "usage_access":
+                    guide=panel.lang("电脑还没允许 T3 Code 查询剩余额度。\n在电脑打开 T3 Code 设置，找到 "+service+"，开启「用量访问」。看到额度后，回这里点「刷新主机」。",
+                        "On your computer, open T3 Code settings, find "+service+" and enable Usage access. Once limits appear, tap Refresh hosts here.");break;
+                case "update_antigravity":
+                    guide=panel.lang("电脑上的 Antigravity 版本太旧，无法查询额度。\n在电脑打开 T3 Code 设置，找到 Antigravity 并更新。完成后回这里点「刷新主机」。",
+                        "On your computer, update Antigravity in T3 Code settings, then tap Refresh hosts here.");break;
+                case "google_login":
+                    guide=panel.lang("在电脑打开 T3 Code 设置，找到 Antigravity，用 Google 账号登录。看到额度后，回这里点「刷新主机」。",
+                        "Sign in with Google for Antigravity in T3 Code settings on your computer, then tap Refresh hosts.");break;
+                case "retry_provider":
+                    guide=panel.lang("电脑上的 T3 Code 查询失败。请先在电脑刷新 "+service+" 的状态，再回这里点「刷新主机」。",
+                        "In T3 Code on your computer, refresh "+service+" status, then tap Refresh hosts here.");break;
+                default:
+                    guide=panel.lang("电脑没有返回额度。先点「刷新主机」。仍无数据时，请在电脑检查 "+service+" 的登录状态和 PixelDesk 用量配置。",
+                        "Tap Refresh hosts. If no data appears, check "+service+" sign-in and PixelDesk usage settings on the host.");
+            }
+            rows.addView(panel.text(guide,16,Panel.AMBER));
+        }else if(count>0){
             for(int i=0;i<count;i++){
                 JSONArray w=windows.optJSONArray(i);if(w==null)continue;
                 String reset=localTime(w.optString(2));
@@ -66,10 +103,11 @@ final class Meter extends View {
             String timing=expiry.isEmpty()?(item.optString(3).contains("估算")?panel.lang("本期到期时间待更新","Expiry unavailable"):""):panel.lang("本期到期  ","Expires  ")+expiry;
             detailRow(rows,item.optString(3).contains("估算")?panel.lang("估算余额","Estimated balance"):panel.lang("账户余额","Balance"),period+" "+value,timing);
         }
-        sheet.addView(scroll,-1,Math.min(panel.dp(78*Math.max(1,count)),panel.getResources().getDisplayMetrics().heightPixels/2));
+        sheet.addView(scroll,-1,Math.min(panel.dp(count==0&&item.optString(1).isEmpty()?150:78*Math.max(1,count)),panel.getResources().getDisplayMetrics().heightPixels/2));
         String time=localTime(item.optString(1));
         sheet.addView(panel.text((stale?(item.optString(3).contains("离线")?panel.lang("设备离线 · ","Device offline · "):panel.lang("数据待刷新 · ","Stale · ")):"")+(time.isEmpty()?panel.lang("暂未取得数据","No data yet"):panel.lang("更新于 ","Updated ")+time),13,Panel.MUTED),-1,panel.dp(36));
-        LinearLayout controls=new LinearLayout(panel);sheet.addView(controls,-1,panel.dp(40));panel.button(controls,panel.lang("关闭","Close"),dialog::dismiss);
+        LinearLayout controls=new LinearLayout(panel);sheet.addView(controls,-1,panel.dp(40));panel.button(controls,panel.lang("刷新主机","Refresh hosts"),()->{dialog.dismiss();panel.retry(null);});
+        panel.button(controls,panel.lang("关闭","Close"),dialog::dismiss);
         dialog.setContentView(sheet);Window win=dialog.getWindow();win.setBackgroundDrawableResource(android.R.color.transparent);win.setGravity(Gravity.BOTTOM);
         dialog.show();win.setLayout(-1,-2);
     }
@@ -90,6 +128,11 @@ final class Meter extends View {
         float unit=Math.min(2,Math.min(w/58,h/31));float pad=7;
         if(icon!=null){for(int y=0;y<icon.length();y++){String row=icon.optString(y);for(int x=0;x<row.length();x++)if(row.charAt(x)=='1')box(c,pad+x*unit,6+y*unit,unit,unit,color);}}
         label(c,name,icon==null?pad:pad+unit*8+4,6+unit*7,Math.min(13,w/9),Panel.INK);
+        if(item.optString(1).isEmpty()){
+            label(c,status(panel,item),pad,h*.58f,Math.min(13,(w-14)/7),Panel.AMBER);
+            label(c,panel.lang("点此查看步骤 ›","Tap for steps ›"),pad,h-8,11,Panel.INK);
+            c.restore();return;
+        }
         float base=h*.62f+1, px=Math.min(4,Math.min(h/19,(w-26)/Math.max(14,4*value.length()+5)));
         float x=pad;
         for(char ch:value.toCharArray()){
@@ -97,7 +140,7 @@ final class Meter extends View {
             else if(ch=='.'){box(c,x,base-px,px,px,color);x+=2*px;}else{label(c,"—",x,base,18,color);x+=16;}
         }
         if(percent>=0)label(c,"%",x+1,base,12,color);
-        String context=stale?panel.lang("上次读数","Last reading"):period;label(c,context,pad,h-9,11,Panel.MUTED);
+        String context=status(panel,item);if(context.isEmpty())context=period;label(c,context,pad,h-9,11,Panel.MUTED);
         if(percent>=0){
             float start=Math.max(38,p.measureText(context)+pad+6),bw=(w-start-8)/10;
             for(int k=0;k<10;k++){box(c,start+k*bw,h-16,Math.max(1,bw-1),6,0xff405257);float fill=Math.max(0,Math.min(1,(percent-10*k)/10f));if(fill>0)box(c,start+k*bw,h-16,Math.max(1,bw-1)*fill,6,color);}

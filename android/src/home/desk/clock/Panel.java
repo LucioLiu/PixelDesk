@@ -269,6 +269,7 @@ public class Panel extends Activity {
         LinearLayout page=col();pad(page,18,16);page.setBackground(surface(BG,14));
         page.addView(text(lang("设置","Settings"),22,INK),-1,dp(46));
         if(!standalone())settingRow(page,lang("显示风格与演示","Display styles & demo")+"   ›",()->{dialog.dismiss();previewStyles();});
+        if(!standalone())settingRow(page,lang("用量管理","Manage usage")+"   ›",()->{dialog.dismiss();manageUsage();});
         Switch awake=new Switch(this);
         awake.setText(lang("使用时保持屏幕常亮","Keep screen on while open"));
         awake.setTextColor(INK);
@@ -352,6 +353,31 @@ public class Panel extends Activity {
     long instantOf(JSONArray item){
         try{return Instant.parse(item.optString(1)).toEpochMilli();}catch(Exception ignored){return 0;}
     }
+    final Map<String,JSONArray> availablePlans=new LinkedHashMap<>();
+    void manageUsage(){
+        LinearLayout page=col();pad(page,16,12);
+        page.addView(text(lang("勾选要在首页显示的服务。新增来源需先在电脑上配置。","Select services for the dashboard. Configure new sources on the host first."),15,MUTED));
+        android.content.SharedPreferences prefs=getSharedPreferences("Panel",0);
+        for(Map.Entry<String,JSONArray> entry:availablePlans.entrySet()){
+            String name=entry.getKey(),key="hiddenPlan."+name;
+            JSONArray item=entry.getValue();
+            String status=Meter.status(this,item);
+            CheckBox row=new CheckBox(this);
+            row.setText(name+(status.isEmpty()?"":"  ·  "+status));
+            row.setTextColor(status.isEmpty()?INK:AMBER);
+            row.setMinHeight(dp(52));row.setChecked(!prefs.getBoolean(key,false));
+            row.setOnCheckedChangeListener((v,on)->{
+                prefs.edit().putBoolean(key,!on).apply();
+                lastLayout="";quotaPage=0;renderLimits();
+            });
+            page.addView(row);
+        }
+        if(availablePlans.isEmpty())page.addView(text(lang("尚未收到额度。请检查电脑状态服务和用量来源。","No data. Check the host service and its usage sources."),15,AMBER));
+        ScrollView scroll=new ScrollView(this);scroll.addView(page);
+        new AlertDialog.Builder(this).setTitle(lang("用量管理","Manage usage")).setView(scroll)
+            .setPositiveButton(lang("完成","Done"),null)
+            .setNeutralButton(lang("刷新主机","Refresh hosts"),(d,i)->retry(null)).show();
+    }
     void renderLimits(){
         if(standalone()){
             connections.setText(lang("独立模式","Standalone"));
@@ -401,13 +427,16 @@ public class Panel extends Activity {
                 plans.put(key,item);ranks.put(key,rank);
             }
         }
+        availablePlans.clear();availablePlans.putAll(plans);
+        android.content.SharedPreferences prefs=getSharedPreferences("Panel",0);
+        plans.keySet().removeIf(name->prefs.getBoolean("hiddenPlan."+name,false));
         JSONArray limits=new JSONArray(plans.values());
-        String title=lang("套餐与余额","Plans & balances");
+        String title=lang("套餐与余额     管理 ›","Plans & balances    Manage ›");
         int pages=Math.max(1,(limits.length()+5)/6);quotaPage=Math.min(quotaPage,pages-1);
         String layout=title+quotaPage+limits;if(layout.equals(lastLayout))return;lastLayout=layout;
-        source.setText(title);quotaRows.removeAllViews();
+        source.setText(title);source.setOnClickListener(v->manageUsage());quotaRows.removeAllViews();
         int start=quotaPage*6,count=Math.min(6,limits.length()-start);
-        if(count<1){quotaRows.addView(text(lang("等待额度快照","Waiting for usage data"),14,MUTED));return;}
+        if(count<1){quotaRows.addView(text(lang("点「管理」查看可显示的服务","Tap Manage to see available services"),14,MUTED));return;}
         int cols=getResources().getConfiguration().orientation==1?3:2;
         for(int offset=0;offset<count;offset+=cols){
             LinearLayout row=new LinearLayout(this);
