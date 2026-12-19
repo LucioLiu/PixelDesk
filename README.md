@@ -1,12 +1,22 @@
-# PixelDesk · An AI agent dashboard for your old Android phone
+# PixelDesk · Android pixel clock and AI task dashboard
 
-[中文](README.zh-CN.md) · [Download the Android APK](https://github.com/LucioLiu/PixelDesk/releases/latest/download/PixelDesk.apk)
+[中文说明](README.zh-CN.md)
 
-Turn a spare Android phone into a pixel-art desk. See when your AI agents are working, need your input, or have finished. You can also display usage limits and API balances.
+**A phone alone gives you the clock, date, battery level and a pixel scene that changes with local time.** Live AI tasks, usage limits and API balances require a connected host and additional setup.
 
-## Use the clock on its own
+## Install with just a phone
 
-Starting with 4.5.0, a fresh install opens the clock, date, battery and pixel scene without pairing. Use Home or system gestures to switch apps. The screen stays awake while PixelDesk is visible unless you turn this off in Settings. Existing pairings are preserved.
+1. On Android 9 or later, [download PixelDesk.apk](https://github.com/LucioLiu/PixelDesk/releases/latest/download/PixelDesk.apk) in your phone browser. No computer, cable or USB debugging is needed.
+2. Open the APK from Downloads. If Android asks, verify the download came from this project's GitHub release before allowing installs from that browser. You can revoke that permission afterwards.
+3. A fresh install opens the clock. Skip host pairing, tap the window to preview different times of day, or use Settings to toggle **Keep screen on while open**. Use Home or system gestures to switch apps.
+
+To upgrade, use Settings → **Check for updates** or install over the previous version to keep existing pairings. If an older version took over Home, select your original launcher in Android's default home app settings.
+
+## When do I need a host?
+
+- **T3 tasks** can use T3 Connect with read-only authorization and an online T3 Code host. This route needs no PixelDesk status service and does not supply balances or quotas.
+- **Other agents, synced T3 unread markers, quotas and balances** require a computer or server running the PixelDesk status service with the relevant data sources configured. Use a trusted LAN or Tailscale network. The default is TCP port 13774 on the host. Do not expose it to the public internet. Phone-only AI account balance queries are not supported.
+- **Away from home**, keep both devices on the same Tailscale network. When a host sleeps, shuts down or loses connectivity, its data stops updating. Cached values are historical. The clock still works.
 
 ## Optional setup for tasks and usage
 
@@ -18,7 +28,7 @@ Give your agent this prompt:
 
 <img src="docs/pixel-desk.png" width="340" alt="PixelDesk showing a smiling laptop with a completed task and a sleeping handheld">
 
-*PixelDesk home screen with demo data.*
+*Connected host demo. Tasks and quotas are absent in standalone mode.*
 
 Once paired, PixelDesk receives updates over Wi-Fi or Tailscale. Tap a device to see its tasks. You can connect T3 Code or publish task updates from another agent using a JSON snapshot.
 

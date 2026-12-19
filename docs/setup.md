@@ -2,6 +2,10 @@
 
 [Back to PixelDesk](../README.md) · [Configuration reference (中文)](configuration.zh-CN.md)
 
+Only using the clock? [Install on your phone](../README.md#install-with-just-a-phone) and skip this guide. For direct pairing, keep the host service reachable on TCP 13774 by default, on a trusted LAN or Tailscale only.
+
+只用时钟请看[手机安装说明](../README.zh-CN.md)，无需执行以下步骤。直连时需在主机运行状态服务，默认端口 TCP 13774，只在可信局域网或 Tailscale 内使用。
+
 ## One phone and one computer
 
 [中文手动配对步骤](#无线手动配对)
